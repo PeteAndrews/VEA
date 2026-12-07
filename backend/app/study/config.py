@@ -58,8 +58,7 @@ def load_tokens_config(study_id: str, project_root: str | Path | None = None) ->
     return payload
 
 
-def token_by_participant_id(study_id: str, project_root: str | Path | None = None) -> dict[str, str]:
-    payload = load_tokens_config(study_id, project_root)
+def _token_map(payload: dict[str, Any]) -> dict[str, str]:
     mapping: dict[str, str] = {}
     for entry in payload.get("participants", []):
         participant_id = str(entry.get("participant_id") or "").strip()
@@ -67,6 +66,22 @@ def token_by_participant_id(study_id: str, project_root: str | Path | None = Non
         if participant_id and token:
             mapping[participant_id] = token
     return mapping
+
+
+def token_by_participant_id(study_id: str, project_root: str | Path | None = None) -> dict[str, str]:
+    return _token_map(load_tokens_config(study_id, project_root))
+
+
+def token_map_from_file(path: str | Path, study_id: str) -> dict[str, str]:
+    """Load participant_id to token from an explicit file. Does not log token values."""
+    file_path = Path(path)
+    if not file_path.is_file():
+        raise FileNotFoundError(f"Tokens file not found: {file_path}")
+    with file_path.open(encoding="utf-8") as handle:
+        payload = json.load(handle)
+    if payload.get("study_id") and payload["study_id"] != study_id:
+        raise ValueError(f"Tokens file study_id mismatch: {payload['study_id']} != {study_id}")
+    return _token_map(payload)
 
 
 def find_participant_by_token(

@@ -290,6 +290,26 @@ def ingest_assessment(
     return {"status": "ingested", "version": version_record}
 
 
+def ingest_ids(
+    data_dir: str | Path,
+    assessment_ids: list[str],
+    *,
+    rebuild: bool = False,
+) -> list[dict[str, Any]]:
+    """Ingest an explicit list, reusing one embedding model. Does not scan other assessments."""
+    from sentence_transformers import SentenceTransformer
+
+    from app.assessment_registry import EMBEDDING_MODEL
+
+    device = os.getenv("VEA_EMBED_DEVICE", "cpu")
+    model = SentenceTransformer(EMBEDDING_MODEL, device=device)
+    results: list[dict[str, Any]] = []
+    for assessment_id in assessment_ids:
+        result = ingest_assessment(data_dir, assessment_id, rebuild=rebuild, model=model)
+        results.append({"assessment_id": assessment_id, **result})
+    return results
+
+
 def ingest_all(data_dir: str | Path, *, rebuild: bool = False) -> list[dict[str, Any]]:
     from app.views import list_assessment_ids
 

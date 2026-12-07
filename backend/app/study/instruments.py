@@ -16,6 +16,13 @@ TEXT_LIMIT = 500
 EXPLANATION_LIMIT = 2000
 
 POST_CONDITION_KEYS = ("nasa_tlx_raw", "sus", "ueq")
+VEA_FEATURE_KEY = "interactive_features"
+
+
+def post_condition_keys(condition: str) -> tuple[str, ...]:
+    if condition == "vea":
+        return (VEA_FEATURE_KEY, *POST_CONDITION_KEYS)
+    return POST_CONDITION_KEYS
 
 _LIKERT7 = [
     {"id": "1", "label": "1 Strongly disagree"},
@@ -358,6 +365,57 @@ def ueq_definition(*, interface_label: str) -> dict[str, Any]:
     }
 
 
+_FEATURE_LIKERT = [
+    ("strongly_disagree", "Strongly disagree"),
+    ("disagree", "Disagree"),
+    ("somewhat_disagree", "Somewhat disagree"),
+    ("neither", "Neither agree nor disagree"),
+    ("somewhat_agree", "Somewhat agree"),
+    ("agree", "Agree"),
+    ("strongly_agree", "Strongly agree"),
+]
+
+_FEATURE_STATEMENTS = (
+    ("relevant", "This feature is relevant to my needs as an examiner."),
+    ("useful", "This feature was useful when completing the marking tasks."),
+    ("future", "I would choose to use this feature in future marking tasks if it were available."),
+    ("satisfied", "Overall, I was satisfied with this feature."),
+)
+
+_FEATURES = (
+    ("challenge", "Challenge"),
+    ("reanchor", "Reanchor"),
+    ("verify", "Verify"),
+    ("conversational_interface", "Conversational Interface"),
+    ("evidence_linking", "Evidence Linking"),
+)
+
+
+def interactive_features_definition() -> dict[str, Any]:
+    items: list[dict[str, Any]] = []
+    for feature_id, feature_label in _FEATURES:
+        items.append({"id": f"{feature_id}_heading", "kind": "section", "prompt": feature_label})
+        for statement_id, statement in _FEATURE_STATEMENTS:
+            items.append(
+                _single(
+                    f"{feature_id}_{statement_id}",
+                    statement,
+                    _FEATURE_LIKERT,
+                )
+            )
+    return {
+        "key": VEA_FEATURE_KEY,
+        "version": FORM_VERSION,
+        "scope": "vea",
+        "title": "Interactive Features Questionnaire",
+        "introduction": (
+            "Please now complete the following Likert scale responses for each of the "
+            "interactive features in the Virtual Examiner Assistant prototype."
+        ),
+        "items": items,
+    }
+
+
 def preference_definition(*, label_a: str, label_b: str) -> dict[str, Any]:
     return {
         "key": "preference",
@@ -409,7 +467,7 @@ def validate_answers(form: dict[str, Any], answers: Any, *, complete: bool) -> l
         return ["Answers must be an object"]
     errors: list[str] = []
     for item in form["items"]:
-        if item["kind"] == "note":
+        if item["kind"] in {"note", "section"}:
             continue
         item_id = item["id"]
         value = answers.get(item_id)
@@ -498,4 +556,17 @@ def score_answers(key: str, answers: dict[str, Any]) -> dict[str, Any] | None:
             coded = (raw - 4) if positive == "right" else (4 - raw)
             grouped.setdefault(scale, []).append(coded)
         return {scale: sum(values) / len(values) for scale, values in grouped.items()}
+    if key == VEA_FEATURE_KEY:
+        scale = {option_id: index for index, (option_id, _label) in enumerate(_FEATURE_LIKERT, start=1)}
+        by_feature: dict[str, list[int]] = {}
+        for feature_id, _label in _FEATURES:
+            for statement_id, _statement in _FEATURE_STATEMENTS:
+                raw = answers.get(f"{feature_id}_{statement_id}")
+                if raw not in scale:
+                    return None
+                by_feature.setdefault(feature_id, []).append(scale[raw])
+        return {
+            feature_id: sum(values) / len(values)
+            for feature_id, values in by_feature.items()
+        }
     return None

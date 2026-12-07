@@ -82,11 +82,28 @@ const POST_CONDITION_QUESTIONNAIRES = [
   { key: "ueq", label: "User Experience Questionnaire" },
 ];
 
+const INTERACTIVE_FEATURES_QUESTIONNAIRE = {
+  key: "interactive_features",
+  label: "Interactive Features Questionnaire",
+};
+
+function questionnairesForCondition(condition) {
+  if (condition === "vea") {
+    return [INTERACTIVE_FEATURES_QUESTIONNAIRE, ...POST_CONDITION_QUESTIONNAIRES];
+  }
+  return POST_CONDITION_QUESTIONNAIRES;
+}
+
 function ConditionQuestionnaires({ block, progress, navigate }) {
+  const questionnaires = questionnairesForCondition(block.condition);
   const row = (progress?.conditions || []).find((item) => item.condition === block.condition);
   const submitted = row?.questionnaires || {};
-  const nextOpen = POST_CONDITION_QUESTIONNAIRES.find((item) => !submitted[item.key]);
+  const nextOpen = questionnaires.find((item) => !submitted[item.key]);
   const markingReady = Boolean(row?.marking_complete) && !block.locked;
+  const waitingCopy =
+    block.condition === "vea"
+      ? "The Interactive Features Questionnaire, NASA-TLX, the System Usability Scale and the User Experience Questionnaire open after the experimental marks for VEA are submitted."
+      : "NASA-TLX, the System Usability Scale and the User Experience Questionnaire open after the experimental marks for this condition are submitted.";
 
   return (
     <section className="assessment-card">
@@ -96,10 +113,10 @@ function ConditionQuestionnaires({ block, progress, navigate }) {
       <p className="muted">
         {markingReady
           ? "These concern the experimental marking you have just finished, in this order."
-          : "NASA-TLX, the System Usability Scale and the User Experience Questionnaire open after the experimental marks for this condition are submitted."}
+          : waitingCopy}
       </p>
       <ul className="candidate-list">
-        {POST_CONDITION_QUESTIONNAIRES.map((item) => {
+        {questionnaires.map((item) => {
           const done = Boolean(submitted[item.key]);
           const available = markingReady && nextOpen?.key === item.key;
           return (

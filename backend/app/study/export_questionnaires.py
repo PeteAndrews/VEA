@@ -21,8 +21,8 @@ def _csv_cell(value: object) -> str:
     return text
 
 
-def export(out_dir: Path) -> None:
-    rows = study_service().export_questionnaire_rows(submitted_only=True)
+def export(out_dir: Path, *, cohort: str = "all") -> None:
+    rows = study_service().export_questionnaire_rows(submitted_only=True, cohort=cohort)
     out_dir.mkdir(parents=True, exist_ok=True)
     json_path = out_dir / "questionnaires.json"
     json_path.write_text(json.dumps(rows, indent=2), encoding="utf-8")
@@ -69,8 +69,14 @@ def export(out_dir: Path) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser(description="Export submitted study questionnaires")
     parser.add_argument("--out", default="data/questionnaire-export")
+    parser.add_argument(
+        "--cohort",
+        choices=("all", "pilot"),
+        default="all",
+        help="pilot keeps BIO- participant ids and excludes TEST- and INT- records",
+    )
     args = parser.parse_args()
-    export(Path(args.out))
+    export(Path(args.out), cohort=args.cohort)
 
 
 if __name__ == "__main__":

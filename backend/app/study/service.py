@@ -15,13 +15,15 @@ from app.study.config import (
     load_study_config,
     subject_assessment_order,
     token_by_participant_id,
+    token_map_from_file,
 )
 from app.study.security import study_mode_enabled
 from app.study.instruments import (
     FORM_VERSION,
-    POST_CONDITION_KEYS,
     background_definition,
+    interactive_features_definition,
     nasa_tlx_definition,
+    post_condition_keys,
     preference_definition,
     score_answers,
     sus_definition,
@@ -468,10 +470,17 @@ class StudyService:
             walkthrough_required=bool(entry.get("walkthrough_required")),
         )
 
-    def import_participants_file(self, study_id: str) -> dict[str, Any]:
+    def import_participants_file(
+        self,
+        study_id: str,
+        tokens_file: str | Path | None = None,
+    ) -> dict[str, Any]:
         payload = load_participants_config(study_id, self.project_root)
         results: list[dict[str, Any]] = []
-        tokens_map = token_by_participant_id(study_id, self.project_root)
+        if tokens_file is None:
+            tokens_map = token_by_participant_id(study_id, self.project_root)
+        else:
+            tokens_map = token_map_from_file(tokens_file, study_id)
         for entry in payload.get("participants", []):
             participant_id = entry.get("participant_id")
             token = entry.get("token") or tokens_map.get(str(participant_id))
@@ -536,7 +545,8 @@ class StudyService:
         for cond in order:
             marking_done = self._marking_complete(participant, cond)
             submitted = {
-                key: self._questionnaire_is_submitted(participant, key, cond) for key in POST_CONDITION_KEYS
+                key: self._questionnaire_is_submitted(participant, key, cond)
+                for key in post_condition_keys(cond)
             }
             questionnaires_done = all(submitted.values())
             complete = marking_done and questionnaires_done
@@ -553,7 +563,7 @@ class StudyService:
                 if not marking_done:
                     next_step = {"stage": "marking", "condition": cond, "route": "/questions"}
                 else:
-                    for key in POST_CONDITION_KEYS:
+                    for key in post_condition_keys(cond):
                         if not submitted[key]:
                             next_step = self._questionnaire_destination(key, cond)
                             break
@@ -653,10 +663,20 @@ class StudyService:
         self._require_background(participant)
         self._require_condition_unlocked(participant, condition)
 
-    def export_questionnaire_rows(self, *, submitted_only: bool = True) -> list[dict[str, Any]]:
+    def export_questionnaire_rows(
+        self,
+        *,
+        submitted_only: bool = True,
+        cohort: str = "all",
+    ) -> list[dict[str, Any]]:
+        if cohort not in {"all", "pilot"}:
+            raise ValueError("cohort must be all or pilot")
         rows = []
         for item in self.store.list_questionnaire_responses(submitted_only=submitted_only):
-            participant = self.store.get_participant(item["participant_id"]) or {}
+            participant_id = str(item["participant_id"])
+            if cohort == "pilot" and not participant_id.startswith("BIO-"):
+                continue
+            participant = self.store.get_participant(participant_id) or {}
             labels = {}
             if participant:
                 labels = self.store.get_interface_labels(participant["participant_id"]) or {}
@@ -707,7 +727,8 @@ class StudyService:
 
     def _questionnaires_complete(self, participant: dict[str, Any], condition: str) -> bool:
         return all(
-            self._questionnaire_is_submitted(participant, key, condition) for key in POST_CONDITION_KEYS
+            self._questionnaire_is_submitted(participant, key, condition)
+            for key in post_condition_keys(condition)
         )
 
     def _marking_complete(self, participant: dict[str, Any], condition: str) -> bool:
@@ -774,6 +795,8 @@ class StudyService:
                 label_a=self._condition_name(labels.get("A", "")),
                 label_b=self._condition_name(labels.get("B", "")),
             )
+        if key == "interactive_features" and scope == "vea":
+            return interactive_features_definition()
         if key == "nasa_tlx_raw" and scope in ("vea", "baseline"):
             return nasa_tlx_definition()
         if key == "sus" and scope in ("vea", "baseline"):

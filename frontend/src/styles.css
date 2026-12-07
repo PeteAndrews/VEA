@@ -1974,6 +1974,11 @@ body:has(.marking-page) {
   padding-bottom: 2rem;
 }
 
+.questionnaire-section {
+  margin: 0.75rem 0 0;
+  font-size: 1.2rem;
+}
+
 .questionnaire-item {
   border: 1px solid var(--border);
   border-radius: 10px;

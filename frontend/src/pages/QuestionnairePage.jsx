@@ -103,6 +103,10 @@ export default function QuestionnairePage() {
     });
   }
 
+  const requiredItems = (form?.items || []).filter((item) => item.kind === "single" || item.kind === "pair" || item.kind === "ticks");
+  const unanswered = requiredItems.filter((item) => answers[item.id] == null || answers[item.id] === "");
+  const canSubmit = status !== "submitted" && unanswered.length === 0;
+
   async function handleSubmit(event) {
     event.preventDefault();
     setSubmitting(true);
@@ -139,7 +143,12 @@ export default function QuestionnairePage() {
                 {reminder.text}
               </p>
             ))}
-            {form.items.map((item) => (
+            {form.items.map((item) =>
+              item.kind === "section" ? (
+                <h2 key={item.id} className="questionnaire-section">
+                  {item.prompt}
+                </h2>
+              ) : (
               <fieldset key={item.id} className="questionnaire-item">
                 {item.kind === "note" ? <p>{item.prompt}</p> : <legend>{item.prompt}</legend>}
                 {item.definition ? <p className="muted">{item.definition}</p> : null}
@@ -252,12 +261,18 @@ export default function QuestionnairePage() {
                   />
                 ) : null}
               </fieldset>
-            ))}
+              )
+            )}
             {notice ? <p className="muted">{notice}</p> : null}
             {status !== "submitted" ? (
-              <button type="submit" disabled={submitting}>
-                {submitting ? "Submitting..." : "Submit questionnaire"}
-              </button>
+              <>
+                {unanswered.length > 0 ? (
+                  <p className="muted">Answer every statement before continuing.</p>
+                ) : null}
+                <button type="submit" disabled={submitting || !canSubmit}>
+                  {submitting ? "Submitting..." : "Submit questionnaire"}
+                </button>
+              </>
             ) : (
               <p className="status-text">This questionnaire has been submitted.</p>
             )}

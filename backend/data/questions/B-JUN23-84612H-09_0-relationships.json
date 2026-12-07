@@ -1,0 +1,157 @@
+{
+  "schema_version": "0.1",
+  "assessment_id": "B-JUN23-84612H-09_0",
+  "question_id": "09_0",
+  "relationships": [
+    {
+      "source_id": "ms_09_0-fossil-evidence",
+      "target_id": "q_09_0-subpart-1",
+      "relation": "APPLIES_TO",
+      "confidence": 0.99,
+      "rationale": "The fossil-evidence content group supplies indicative material for the fossil evidence subpart.",
+      "provenance": "llm"
+    },
+    {
+      "source_id": "ms_09_0-genetics",
+      "target_id": "q_09_0-subpart-2",
+      "relation": "APPLIES_TO",
+      "confidence": 0.99,
+      "rationale": "The genetics content group supplies indicative material for the mechanisms-of-genetics subpart.",
+      "provenance": "llm"
+    },
+    {
+      "source_id": "ms_09_0-level-3-rule",
+      "target_id": "ms_09_0-level-3",
+      "relation": "CONSTRAINS",
+      "confidence": 0.96,
+      "rationale": "The rule specifies the mandatory content requirements for achieving Level 3.",
+      "provenance": "llm"
+    }, 
+    {
+      "source_id": "ms_09_0-level-2-rule",
+      "target_id": "ms_09_0-level-2",
+      "relation": "CONSTRAINS",
+      "confidence": 0.91,
+      "rationale": "The rule specifies the content-coverage requirement for achieving Level 2.",
+      "provenance": "llm"
+    },
+    {
+      "source_id": "ms_09_0-level-3-rule",
+      "target_id": "ms_09_0-fossil-evidence",
+      "relation": "REQUIRES",
+      "confidence": 0.98,
+      "rationale": "The Level 3 rule explicitly requires details about fossils.",
+      "provenance": "llm"
+    },
+    {
+      "source_id": "ms_09_0-level-3-rule",
+      "target_id": "ms_09_0-genetics",
+      "relation": "REQUIRES",
+      "confidence": 0.98,
+      "rationale": "The Level 3 rule explicitly requires details about the mechanisms of genetics.",
+      "provenance": "llm"
+    },
+    {
+      "source_id": "commentary_09_0-fossil-blocks",
+      "target_id": "ms_09_0-fossil-evidence",
+      "relation": "CLARIFIES",
+      "confidence": 0.96,
+      "rationale": "The commentary explains that the fossil material covers what fossils reveal and how that information is used.",
+      "provenance": "llm"
+    },
+    {
+      "source_id": "commentary_09_0-genetics-blocks",
+      "target_id": "ms_09_0-genetics",
+      "relation": "CLARIFIES",
+      "confidence": 0.97,
+      "rationale": "The commentary explains the two strands of the genetics content: developing genetic understanding and its relation to natural selection and speciation.",
+      "provenance": "llm"
+    },
+    {
+      "source_id": "commentary_09_0-level-3-guidance",
+      "target_id": "ms_09_0-level-3-rule",
+      "relation": "CLARIFIES",
+      "confidence": 0.99,
+      "rationale": "The commentary restates the fossils-and-genetic-mechanisms condition for access to Level 3.",
+      "provenance": "llm"
+    },
+    {
+      "source_id": "commentary_09_0-level-2-guidance",
+      "target_id": "ms_09_0-level-2-rule",
+      "relation": "CLARIFIES",
+      "confidence": 0.99,
+      "rationale": "The commentary restates the fossils and/or genetics condition for access to Level 2.",
+      "provenance": "llm"
+    },
+    {
+      "source_id": "commentary_09_0-level-1-guidance",
+      "target_id": "ms_09_0-level-1",
+      "relation": "EXTENDS",
+      "confidence": 0.97,
+      "rationale": "It adds the minimum subject-content condition of at least one idea about fossils or genetics for Level 1.",
+      "provenance": "llm"
+    },
+    {
+      "source_id": "commentary_09_0-credit-guidance",
+      "target_id": "ms_09_0-fossil-evidence",
+      "relation": "APPLIES_TO",
+      "confidence": 0.93,
+      "rationale": "The non-exhaustive-content guidance permits comparable ideas beyond the listed fossil points.",
+      "provenance": "llm"
+    },
+    {
+      "source_id": "commentary_09_0-credit-guidance",
+      "target_id": "ms_09_0-genetics",
+      "relation": "APPLIES_TO",
+      "confidence": 0.93,
+      "rationale": "The non-exhaustive-content guidance permits comparable ideas beyond the listed genetics points.",
+      "provenance": "llm"
+    },
+    {
+      "source_id": "commentary_09_0-bp8",
+      "target_id": "ms_09_0-fossil-point-8",
+      "relation": "ACCEPTS",
+      "confidence": 0.99,
+      "rationale": "It explicitly states that either a description of or reference to evolutionary trees is sufficient.",
+      "provenance": "llm"
+    },
+    {
+      "source_id": "commentary_09_0-bp9",
+      "target_id": "ms_09_0-fossil-point-9",
+      "relation": "ACCEPTS",
+      "confidence": 0.99,
+      "rationale": "It explicitly accepts a brief fossil-formation description, such as an insect trapped in amber.",
+      "provenance": "llm"
+    },
+    {
+      "source_id": "commentary_09_0-bp10",
+      "target_id": "ms_09_0-genetics-point-1",
+      "relation": "ACCEPTS",
+      "confidence": 0.99,
+      "rationale": "It explicitly accepts a simple account of Mendel crossing peas with different characteristics and counting offspring.",
+      "provenance": "llm"
+    },
+    {
+      "source_id": "commentary_09_0-bp15",
+      "target_id": "ms_09_0-genetics-point-6",
+      "relation": "CONSTRAINS",
+      "confidence": 0.99,
+      "rationale": "It limits the required response to recognition that DNA structure was discovered, excluding structural detail.",
+      "provenance": "llm"
+    },
+    {
+      "source_id": "commentary_09_0-block-4",
+      "target_id": "ms_09_0-genetics",
+      "relation": "CLARIFIES",
+      "confidence": 0.94,
+      "rationale": "It summarizes how the later genetics points link mutation, variation, and the eventual origin of new species.",
+      "provenance": "llm"
+    }
+  ],
+  "extraction": {
+    "model": "gpt-5.6",
+    "timestamp": "2026-12-07T19:33:29.081086+00:00",
+    "requires_review": false,
+    "warnings": []
+  }
+}

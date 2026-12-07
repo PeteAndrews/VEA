@@ -29,14 +29,20 @@ jobs:
           sed -i 's|^torch[[:space:]]*>=.*$|torch @ https://download.pytorch.org/whl/cpu/torch-2.12.1%2Bcpu-cp311-cp311-manylinux_2_28_x86_64.whl|' backend/requirements.txt
           grep -F 'torch @ https://download.pytorch.org/whl/cpu/' backend/requirements.txt
 
-      - name: Ingest Biology assessment
+      - name: Ingest pilot biology assessments
         working-directory: backend
         env:
           VEA_EMBED_DEVICE: cpu
         run: |
           python -m pip install --no-cache-dir -r requirements.txt
-          python -m app.cli ingest-assessment B-JUN24-84612H-09_1
-          test -s data/registry.json
+          python -m app.cli ingest-assessment \
+            B-JUN23-84612H-04_1 \
+            B-JUN24-84611H-3_1 \
+            B-JUN24-84612H-09_1 \
+            B-JUN25-84641H-6_2 \
+            B-JUN25-84611H-03_1 \
+            B-JUN23-84612H-09_0
+          python -c "import json; from pathlib import Path; reg=json.loads(Path('data/registry.json').read_text()); expected={'B-JUN23-84612H-04_1','B-JUN24-84611H-3_1','B-JUN24-84612H-09_1','B-JUN25-84641H-6_2','B-JUN25-84611H-03_1','B-JUN23-84612H-09_0'}; ready={aid for aid, entry in reg.get('assessments',{}).items() if entry.get('latest_ready')}; missing=sorted(expected-ready); assert not missing, missing"
 
       - name: Upload artifact for deployment jobs
         uses: actions/upload-artifact@v4

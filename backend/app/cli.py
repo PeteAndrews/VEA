@@ -16,6 +16,23 @@ def _print(data: object) -> None:
     sys.stdout.write("\n")
 
 
+def _private_tokens_file(path: str | None, app_root: Path) -> Path | None:
+    """Accept a tokens file only when it is outside the deployed application tree."""
+    if not path:
+        return None
+    resolved = Path(path).expanduser().resolve()
+    root = app_root.resolve()
+    if resolved == root or root in resolved.parents:
+        raise SystemExit(
+            "Refusing to read login tokens from the application directory. "
+            "Pass --tokens-file with a private path outside it, for example "
+            "/tmp/pilot-study-tokens.json."
+        )
+    if not resolved.is_file():
+        raise SystemExit(f"Tokens file not found: {resolved}")
+    return resolved
+
+
 def _resolve_criterion_id(args: argparse.Namespace) -> str:
     if args.criterion_id_flag:
         return args.criterion_id_flag
@@ -55,7 +72,7 @@ def build_parser() -> argparse.ArgumentParser:
     sub = parser.add_subparsers(dest="command", required=True)
 
     ingest = sub.add_parser("ingest-assessment")
-    ingest.add_argument("assessment_id", nargs="?")
+    ingest.add_argument("assessment_id", nargs="*")
     ingest.add_argument("--all", action="store_true")
     ingest.add_argument("--rebuild", action="store_true")
 
@@ -69,9 +86,18 @@ def build_parser() -> argparse.ArgumentParser:
 
     import_participants = sub.add_parser("import-participants")
     import_participants.add_argument("--study-id", required=True)
+    import_participants.add_argument(
+        "--tokens-file",
+        help="Private tokens JSON outside the application directory. Assignments still come from the study config.",
+    )
 
     issue_tokens = sub.add_parser("issue-study-tokens")
     issue_tokens.add_argument("--study-id", required=True)
+    issue_tokens.add_argument(
+        "--regenerate",
+        action="store_true",
+        help="Replace existing tokens. Without this flag, existing tokens are kept.",
+    )
 
     sub.add_parser("db-migrate")
 
@@ -186,12 +212,29 @@ def main(argv: list[str] | None = None) -> int:
             return 0
 
         if args.command == "ingest-assessment":
-            from app.assessment_ingestion import ingest_all, ingest_assessment
+            from app.assessment_ingestion import ingest_all, ingest_ids, ingest_assessment
 
             if args.all:
                 _print({"results": ingest_all(args.data_dir, rebuild=args.rebuild)})
             elif args.assessment_id:
-                _print(ingest_assessment(args.data_dir, args.assessment_id, rebuild=args.rebuild))
+                if len(args.assessment_id) == 1:
+                    _print(
+                        ingest_assessment(
+                            args.data_dir,
+                            args.assessment_id[0],
+                            rebuild=args.rebuild,
+                        )
+                    )
+                else:
+                    _print(
+                        {
+                            "results": ingest_ids(
+                                args.data_dir,
+                                args.assessment_id,
+                                rebuild=args.rebuild,
+                            )
+                        }
+                    )
             else:
                 raise ValueError("Provide assessment_id or --all")
             return 0
@@ -216,9 +259,16 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "import-participants":
             from app.classifier import load_env_file
             from app.dependencies import study_service
+            from app.paths import PROJECT_ROOT
 
             load_env_file()
-            _print(study_service().import_participants_file(args.study_id))
+            tokens_file = _private_tokens_file(args.tokens_file, PROJECT_ROOT)
+            _print(
+                study_service().import_participants_file(
+                    args.study_id,
+                    tokens_file=tokens_file,
+                )
+            )
             return 0
 
         if args.command == "issue-study-tokens":
@@ -229,24 +279,39 @@ def main(argv: list[str] | None = None) -> int:
 
             study_id = args.study_id
             assignments = load_participants_config(study_id, PROJECT_ROOT)
+            out_path = tokens_path(study_id, PROJECT_ROOT)
+            existing: dict[str, str] = {}
+            if out_path.is_file() and not args.regenerate:
+                from app.study.config import token_by_participant_id
+
+                existing = token_by_participant_id(study_id, PROJECT_ROOT)
+            issued = 0
+            kept = 0
+            participants = []
+            for entry in assignments.get("participants", []):
+                participant_id = str(entry.get("participant_id") or "").strip()
+                if not participant_id:
+                    continue
+                token = existing.get(participant_id)
+                if token:
+                    kept += 1
+                else:
+                    token = StudyStore.generate_token()
+                    issued += 1
+                participants.append({"participant_id": participant_id, "token": token})
             tokens_payload = {
                 "schema_version": "1.0",
                 "study_id": study_id,
-                "participants": [
-                    {
-                        "participant_id": entry["participant_id"],
-                        "token": StudyStore.generate_token(),
-                    }
-                    for entry in assignments.get("participants", [])
-                    if entry.get("participant_id")
-                ],
+                "participants": participants,
             }
-            out_path = tokens_path(study_id, PROJECT_ROOT)
             out_path.write_text(json.dumps(tokens_payload, indent=2) + "\n", encoding="utf-8")
             _print(
                 {
                     "written": str(out_path),
-                    "participant_count": len(tokens_payload["participants"]),
+                    "participant_count": len(participants),
+                    "issued": issued,
+                    "kept": kept,
+                    "regenerated": bool(args.regenerate),
                     "next_step": f"python -m app.cli import-participants --study-id {study_id}",
                 }
             )

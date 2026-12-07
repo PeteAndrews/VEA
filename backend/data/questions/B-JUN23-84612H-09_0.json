@@ -1,0 +1,1782 @@
+{
+  "schema_version": "0.1",
+  "assessment_id": "B-JUN23-84612H-09_0",
+  "question_id": "09_0",
+  "metadata": {
+    "subject": "biology",
+    "qualification": null,
+    "paper": null,
+    "maximum_mark": 6,
+    "assessment_objective": null,
+    "specification_reference": null,
+    "marking_mode": "level_of_response"
+  },
+  "documents": [
+    {
+      "document_id": "q_09_0",
+      "document_type": "question",
+      "source_file": "B-JUN23-84612H-09_0-Q.txt",
+      "segments": [
+        {
+          "id": "q_09_0-label",
+          "type": "other_question_content",
+          "text": "Q 09.0",
+          "order": 1,
+          "parent_id": null,
+          "annotations": [],
+          "source": {
+            "file": "B-JUN23-84612H-09_0-Q.txt",
+            "page": null
+          },
+          "marks": null,
+          "level": null,
+          "mark_range": null,
+          "assessment_objective": null,
+          "specification_reference": null
+        },
+        {
+          "id": "q_09_0-context-1",
+          "type": "question_text",
+          "text": "A wide variety of species exists on Earth.",
+          "order": 2,
+          "parent_id": null,
+          "annotations": [
+            {
+              "type": "domain_term",
+              "text": "species",
+              "start": 18,
+              "end": 25
+            },
+            {
+              "type": "domain_term",
+              "text": "Earth",
+              "start": 36,
+              "end": 41
+            }
+          ],
+          "source": {
+            "file": "B-JUN23-84612H-09_0-Q.txt",
+            "page": null
+          },
+          "marks": null,
+          "level": null,
+          "mark_range": null,
+          "assessment_objective": null,
+          "specification_reference": null
+        },
+        {
+          "id": "q_09_0-context-2",
+          "type": "question_text",
+          "text": "Most scientists accept Darwin’s theory of evolution by natural selection as the explanation for this variety of species.",
+          "order": 3,
+          "parent_id": null,
+          "annotations": [
+            {
+              "type": "qualifier",
+              "text": "Most",
+              "start": 0,
+              "end": 4
+            },
+            {
+              "type": "domain_term",
+              "text": "Darwin’s theory of evolution",
+              "start": 23,
+              "end": 51
+            },
+            {
+              "type": "domain_term",
+              "text": "natural selection",
+              "start": 55,
+              "end": 72
+            },
+            {
+              "type": "domain_term",
+              "text": "species",
+              "start": 112,
+              "end": 119
+            }
+          ],
+          "source": {
+            "file": "B-JUN23-84612H-09_0-Q.txt",
+            "page": null
+          },
+          "marks": null,
+          "level": null,
+          "mark_range": null,
+          "assessment_objective": null,
+          "specification_reference": null
+        },
+        {
+          "id": "q_09_0-instruction",
+          "type": "question_instruction",
+          "text": "Explain how our understanding of evolution has developed due to:",
+          "order": 4,
+          "parent_id": null,
+          "annotations": [
+            {
+              "type": "command_word",
+              "text": "Explain",
+              "start": 0,
+              "end": 7
+            },
+            {
+              "type": "domain_term",
+              "text": "evolution",
+              "start": 33,
+              "end": 42
+            }
+          ],
+          "source": {
+            "file": "B-JUN23-84612H-09_0-Q.txt",
+            "page": null
+          },
+          "marks": null,
+          "level": null,
+          "mark_range": null,
+          "assessment_objective": null,
+          "specification_reference": null
+        },
+        {
+          "id": "q_09_0-subpart-1",
+          "type": "subquestion",
+          "text": "• fossil evidence",
+          "order": 5,
+          "parent_id": "q_09_0-instruction",
+          "annotations": [
+            {
+              "type": "domain_term",
+              "text": "fossil evidence",
+              "start": 2,
+              "end": 17
+            }
+          ],
+          "source": {
+            "file": "B-JUN23-84612H-09_0-Q.txt",
+            "page": null
+          },
+          "marks": null,
+          "level": null,
+          "mark_range": null,
+          "assessment_objective": null,
+          "specification_reference": null
+        },
+        {
+          "id": "q_09_0-subpart-2",
+          "type": "subquestion",
+          "text": "• increased understanding of the mechanisms of genetics.",
+          "order": 6,
+          "parent_id": "q_09_0-instruction",
+          "annotations": [
+            {
+              "type": "domain_term",
+              "text": "mechanisms of genetics",
+              "start": 33,
+              "end": 55
+            }
+          ],
+          "source": {
+            "file": "B-JUN23-84612H-09_0-Q.txt",
+            "page": null
+          },
+          "marks": null,
+          "level": null,
+          "mark_range": null,
+          "assessment_objective": null,
+          "specification_reference": null
+        },
+        {
+          "id": "q_09_0-marks",
+          "type": "other_question_content",
+          "text": "[6 marks]",
+          "order": 7,
+          "parent_id": null,
+          "annotations": [
+            {
+              "type": "quantifier",
+              "text": "6",
+              "start": 1,
+              "end": 2
+            }
+          ],
+          "source": {
+            "file": "B-JUN23-84612H-09_0-Q.txt",
+            "page": null
+          },
+          "marks": 6,
+          "level": null,
+          "mark_range": null,
+          "assessment_objective": null,
+          "specification_reference": null
+        }
+      ]
+    },
+    {
+      "document_id": "ms_09_0",
+      "document_type": "mark_scheme",
+      "source_file": "B-JUN23-84612H-09_0-MS.txt",
+      "segments": [
+        {
+          "id": "ms_09_0-label",
+          "type": "other_mark_scheme_content",
+          "text": "Q.09.0",
+          "order": 1,
+          "parent_id": null,
+          "annotations": [],
+          "source": {
+            "file": "B-JUN23-84612H-09_0-MS.txt",
+            "page": null
+          },
+          "marks": null,
+          "level": null,
+          "mark_range": null,
+          "assessment_objective": null,
+          "specification_reference": null
+        },
+        {
+          "id": "ms_09_0-level-3",
+          "type": "level_descriptor",
+          "text": "Level 3: Relevant points (reasons / causes) are identified, given in detail and logically linked to form a clear account. 5–6",
+          "order": 2,
+          "parent_id": null,
+          "annotations": [],
+          "source": {
+            "file": "B-JUN23-84612H-09_0-MS.txt",
+            "page": null
+          },
+          "marks": null,
+          "level": 3,
+          "mark_range": {
+            "min": 5,
+            "max": 6
+          },
+          "assessment_objective": null,
+          "specification_reference": null
+        },
+        {
+          "id": "ms_09_0-level-2",
+          "type": "level_descriptor",
+          "text": "Level 2: Relevant points (reasons / causes) are identified, and there are attempts at logical linking. The resulting account is not fully clear. 3–4",
+          "order": 3,
+          "parent_id": null,
+          "annotations": [
+            {
+              "type": "qualifier",
+              "text": "not fully clear",
+              "start": 128,
+              "end": 143
+            }
+          ],
+          "source": {
+            "file": "B-JUN23-84612H-09_0-MS.txt",
+            "page": null
+          },
+          "marks": null,
+          "level": 2,
+          "mark_range": {
+            "min": 3,
+            "max": 4
+          },
+          "assessment_objective": null,
+          "specification_reference": null
+        },
+        {
+          "id": "ms_09_0-level-1",
+          "type": "level_descriptor",
+          "text": "Level 1: Points are identified and stated simply, but their relevance is not clear and there is no attempt at logical linking. 1–2",
+          "order": 4,
+          "parent_id": null,
+          "annotations": [],
+          "source": {
+            "file": "B-JUN23-84612H-09_0-MS.txt",
+            "page": null
+          },
+          "marks": null,
+          "level": 1,
+          "mark_range": {
+            "min": 1,
+            "max": 2
+          },
+          "assessment_objective": null,
+          "specification_reference": null
+        },
+        {
+          "id": "ms_09_0-no-content",
+          "type": "level_rule",
+          "text": "No relevant content: 0",
+          "order": 5,
+          "parent_id": null,
+          "annotations": [],
+          "source": {
+            "file": "B-JUN23-84612H-09_0-MS.txt",
+            "page": null
+          },
+          "marks": 0,
+          "level": 0,
+          "mark_range": {
+            "min": 0,
+            "max": 0
+          },
+          "assessment_objective": null,
+          "specification_reference": null
+        },
+        {
+          "id": "ms_09_0-indicative-content",
+          "type": "indicative_content_group",
+          "text": "Indicative content",
+          "order": 6,
+          "parent_id": null,
+          "annotations": [],
+          "source": {
+            "file": "B-JUN23-84612H-09_0-MS.txt",
+            "page": null
+          },
+          "marks": null,
+          "level": null,
+          "mark_range": null,
+          "assessment_objective": null,
+          "specification_reference": null
+        },
+        {
+          "id": "ms_09_0-fossil-evidence",
+          "type": "indicative_content_group",
+          "text": "Fossil evidence:",
+          "order": 7,
+          "parent_id": "ms_09_0-indicative-content",
+          "annotations": [
+            {
+              "type": "domain_term",
+              "text": "Fossil evidence",
+              "start": 0,
+              "end": 15
+            }
+          ],
+          "source": {
+            "file": "B-JUN23-84612H-09_0-MS.txt",
+            "page": null
+          },
+          "marks": null,
+          "level": null,
+          "mark_range": null,
+          "assessment_objective": null,
+          "specification_reference": null
+        },
+        {
+          "id": "ms_09_0-fossil-point-1",
+          "type": "indicative_point",
+          "text": "• fossils show evidence of life in the past",
+          "order": 8,
+          "parent_id": "ms_09_0-fossil-evidence",
+          "annotations": [
+            {
+              "type": "domain_term",
+              "text": "fossils",
+              "start": 2,
+              "end": 9
+            },
+            {
+              "type": "domain_term",
+              "text": "life in the past",
+              "start": 27,
+              "end": 43
+            }
+          ],
+          "source": {
+            "file": "B-JUN23-84612H-09_0-MS.txt",
+            "page": null
+          },
+          "marks": null,
+          "level": null,
+          "mark_range": null,
+          "assessment_objective": null,
+          "specification_reference": null
+        },
+        {
+          "id": "ms_09_0-fossil-point-2",
+          "type": "indicative_point",
+          "text": "• fossils show change over time",
+          "order": 9,
+          "parent_id": "ms_09_0-fossil-evidence",
+          "annotations": [
+            {
+              "type": "domain_term",
+              "text": "fossils",
+              "start": 2,
+              "end": 9
+            },
+            {
+              "type": "domain_term",
+              "text": "change over time",
+              "start": 15,
+              "end": 31
+            }
+          ],
+          "source": {
+            "file": "B-JUN23-84612H-09_0-MS.txt",
+            "page": null
+          },
+          "marks": null,
+          "level": null,
+          "mark_range": null,
+          "assessment_objective": null,
+          "specification_reference": null
+        },
+        {
+          "id": "ms_09_0-fossil-point-3",
+          "type": "indicative_point",
+          "text": "• fossil record shows development of species over time",
+          "order": 10,
+          "parent_id": "ms_09_0-fossil-evidence",
+          "annotations": [
+            {
+              "type": "domain_term",
+              "text": "fossil record",
+              "start": 2,
+              "end": 15
+            },
+            {
+              "type": "domain_term",
+              "text": "development of species over time",
+              "start": 22,
+              "end": 54
+            }
+          ],
+          "source": {
+            "file": "B-JUN23-84612H-09_0-MS.txt",
+            "page": null
+          },
+          "marks": null,
+          "level": null,
+          "mark_range": null,
+          "assessment_objective": null,
+          "specification_reference": null
+        },
+        {
+          "id": "ms_09_0-fossil-point-4",
+          "type": "indicative_point",
+          "text": "• fossils show evidence of extinction",
+          "order": 11,
+          "parent_id": "ms_09_0-fossil-evidence",
+          "annotations": [
+            {
+              "type": "domain_term",
+              "text": "fossils",
+              "start": 2,
+              "end": 9
+            },
+            {
+              "type": "domain_term",
+              "text": "extinction",
+              "start": 27,
+              "end": 37
+            }
+          ],
+          "source": {
+            "file": "B-JUN23-84612H-09_0-MS.txt",
+            "page": null
+          },
+          "marks": null,
+          "level": null,
+          "mark_range": null,
+          "assessment_objective": null,
+          "specification_reference": null
+        },
+        {
+          "id": "ms_09_0-fossil-point-5",
+          "type": "indicative_point",
+          "text": "• fossil record shows how organisms from the past are related to \nspecies alive today",
+          "order": 12,
+          "parent_id": "ms_09_0-fossil-evidence",
+          "annotations": [
+            {
+              "type": "domain_term",
+              "text": "fossil record",
+              "start": 2,
+              "end": 15
+            },
+            {
+              "type": "domain_term",
+              "text": "organisms from the past",
+              "start": 26,
+              "end": 49
+            },
+            {
+              "type": "domain_term",
+              "text": "species alive today",
+              "start": 66,
+              "end": 85
+            }
+          ],
+          "source": {
+            "file": "B-JUN23-84612H-09_0-MS.txt",
+            "page": null
+          },
+          "marks": null,
+          "level": null,
+          "mark_range": null,
+          "assessment_objective": null,
+          "specification_reference": null
+        },
+        {
+          "id": "ms_09_0-fossil-point-6",
+          "type": "indicative_point",
+          "text": "• gaps in fossil record",
+          "order": 13,
+          "parent_id": "ms_09_0-fossil-evidence",
+          "annotations": [
+            {
+              "type": "domain_term",
+              "text": "gaps in fossil record",
+              "start": 2,
+              "end": 23
+            }
+          ],
+          "source": {
+            "file": "B-JUN23-84612H-09_0-MS.txt",
+            "page": null
+          },
+          "marks": null,
+          "level": null,
+          "mark_range": null,
+          "assessment_objective": null,
+          "specification_reference": null
+        },
+        {
+          "id": "ms_09_0-fossil-point-7",
+          "type": "indicative_point",
+          "text": "• gaps in fossil record are being filled in with new evidence",
+          "order": 14,
+          "parent_id": "ms_09_0-fossil-evidence",
+          "annotations": [
+            {
+              "type": "domain_term",
+              "text": "gaps in fossil record",
+              "start": 2,
+              "end": 23
+            },
+            {
+              "type": "domain_term",
+              "text": "new evidence",
+              "start": 49,
+              "end": 61
+            }
+          ],
+          "source": {
+            "file": "B-JUN23-84612H-09_0-MS.txt",
+            "page": null
+          },
+          "marks": null,
+          "level": null,
+          "mark_range": null,
+          "assessment_objective": null,
+          "specification_reference": null
+        },
+        {
+          "id": "ms_09_0-fossil-point-8",
+          "type": "indicative_point",
+          "text": "• ref to evolutionary trees",
+          "order": 15,
+          "parent_id": "ms_09_0-fossil-evidence",
+          "annotations": [
+            {
+              "type": "domain_term",
+              "text": "evolutionary trees",
+              "start": 9,
+              "end": 27
+            }
+          ],
+          "source": {
+            "file": "B-JUN23-84612H-09_0-MS.txt",
+            "page": null
+          },
+          "marks": null,
+          "level": null,
+          "mark_range": null,
+          "assessment_objective": null,
+          "specification_reference": null
+        },
+        {
+          "id": "ms_09_0-fossil-point-9",
+          "type": "indicative_point",
+          "text": "• description of how fossils are formed",
+          "order": 16,
+          "parent_id": "ms_09_0-fossil-evidence",
+          "annotations": [
+            {
+              "type": "domain_term",
+              "text": "fossils are formed",
+              "start": 21,
+              "end": 39
+            }
+          ],
+          "source": {
+            "file": "B-JUN23-84612H-09_0-MS.txt",
+            "page": null
+          },
+          "marks": null,
+          "level": null,
+          "mark_range": null,
+          "assessment_objective": null,
+          "specification_reference": null
+        },
+        {
+          "id": "ms_09_0-genetics",
+          "type": "indicative_content_group",
+          "text": "Genetics:",
+          "order": 17,
+          "parent_id": "ms_09_0-indicative-content",
+          "annotations": [
+            {
+              "type": "domain_term",
+              "text": "Genetics",
+              "start": 0,
+              "end": 8
+            }
+          ],
+          "source": {
+            "file": "B-JUN23-84612H-09_0-MS.txt",
+            "page": null
+          },
+          "marks": null,
+          "level": null,
+          "mark_range": null,
+          "assessment_objective": null,
+          "specification_reference": null
+        },
+        {
+          "id": "ms_09_0-genetics-point-1",
+          "type": "indicative_point",
+          "text": "• ref to Mendel’s breeding experiments with plants",
+          "order": 18,
+          "parent_id": "ms_09_0-genetics",
+          "annotations": [
+            {
+              "type": "domain_term",
+              "text": "Mendel’s breeding experiments with plants",
+              "start": 9,
+              "end": 50
+            }
+          ],
+          "source": {
+            "file": "B-JUN23-84612H-09_0-MS.txt",
+            "page": null
+          },
+          "marks": null,
+          "level": null,
+          "mark_range": null,
+          "assessment_objective": null,
+          "specification_reference": null
+        },
+        {
+          "id": "ms_09_0-genetics-point-2",
+          "type": "indicative_point",
+          "text": "• Mendel’s description / idea of units / factors of inheritance",
+          "order": 19,
+          "parent_id": "ms_09_0-genetics",
+          "annotations": [
+            {
+              "type": "domain_term",
+              "text": "Mendel’s",
+              "start": 2,
+              "end": 10
+            },
+            {
+              "type": "domain_term",
+              "text": "units",
+              "start": 33,
+              "end": 38
+            },
+            {
+              "type": "domain_term",
+              "text": "factors of inheritance",
+              "start": 41,
+              "end": 63
+            }
+          ],
+          "source": {
+            "file": "B-JUN23-84612H-09_0-MS.txt",
+            "page": null
+          },
+          "marks": null,
+          "level": null,
+          "mark_range": null,
+          "assessment_objective": null,
+          "specification_reference": null
+        },
+        {
+          "id": "ms_09_0-genetics-point-3",
+          "type": "indicative_point",
+          "text": "• dominant and recessive units / alleles / genes",
+          "order": 20,
+          "parent_id": "ms_09_0-genetics",
+          "annotations": [
+            {
+              "type": "domain_term",
+              "text": "dominant",
+              "start": 2,
+              "end": 10
+            },
+            {
+              "type": "domain_term",
+              "text": "recessive",
+              "start": 15,
+              "end": 24
+            },
+            {
+              "type": "domain_term",
+              "text": "units",
+              "start": 25,
+              "end": 30
+            },
+            {
+              "type": "domain_term",
+              "text": "alleles",
+              "start": 33,
+              "end": 40
+            },
+            {
+              "type": "domain_term",
+              "text": "genes",
+              "start": 43,
+              "end": 48
+            }
+          ],
+          "source": {
+            "file": "B-JUN23-84612H-09_0-MS.txt",
+            "page": null
+          },
+          "marks": null,
+          "level": null,
+          "mark_range": null,
+          "assessment_objective": null,
+          "specification_reference": null
+        },
+        {
+          "id": "ms_09_0-genetics-point-4",
+          "type": "indicative_point",
+          "text": "• observation of chromosome behaviour during cell division",
+          "order": 21,
+          "parent_id": "ms_09_0-genetics",
+          "annotations": [
+            {
+              "type": "domain_term",
+              "text": "chromosome behaviour",
+              "start": 17,
+              "end": 37
+            },
+            {
+              "type": "domain_term",
+              "text": "cell division",
+              "start": 45,
+              "end": 58
+            }
+          ],
+          "source": {
+            "file": "B-JUN23-84612H-09_0-MS.txt",
+            "page": null
+          },
+          "marks": null,
+          "level": null,
+          "mark_range": null,
+          "assessment_objective": null,
+          "specification_reference": null
+        },
+        {
+          "id": "ms_09_0-genetics-point-5",
+          "type": "indicative_point",
+          "text": "• chromosome behaviour and Mendel’s units work in similar ways",
+          "order": 22,
+          "parent_id": "ms_09_0-genetics",
+          "annotations": [
+            {
+              "type": "domain_term",
+              "text": "chromosome behaviour",
+              "start": 2,
+              "end": 22
+            },
+            {
+              "type": "domain_term",
+              "text": "Mendel’s units",
+              "start": 27,
+              "end": 41
+            }
+          ],
+          "source": {
+            "file": "B-JUN23-84612H-09_0-MS.txt",
+            "page": null
+          },
+          "marks": null,
+          "level": null,
+          "mark_range": null,
+          "assessment_objective": null,
+          "specification_reference": null
+        },
+        {
+          "id": "ms_09_0-genetics-point-6",
+          "type": "indicative_point",
+          "text": "• structure of DNA worked out",
+          "order": 23,
+          "parent_id": "ms_09_0-genetics",
+          "annotations": [
+            {
+              "type": "domain_term",
+              "text": "structure of DNA",
+              "start": 2,
+              "end": 18
+            }
+          ],
+          "source": {
+            "file": "B-JUN23-84612H-09_0-MS.txt",
+            "page": null
+          },
+          "marks": null,
+          "level": null,
+          "mark_range": null,
+          "assessment_objective": null,
+          "specification_reference": null
+        },
+        {
+          "id": "ms_09_0-genetics-point-7",
+          "type": "indicative_point",
+          "text": "• gene mechanism in determining protein synthesis worked out",
+          "order": 24,
+          "parent_id": "ms_09_0-genetics",
+          "annotations": [
+            {
+              "type": "domain_term",
+              "text": "gene mechanism",
+              "start": 2,
+              "end": 16
+            },
+            {
+              "type": "domain_term",
+              "text": "protein synthesis",
+              "start": 32,
+              "end": 49
+            }
+          ],
+          "source": {
+            "file": "B-JUN23-84612H-09_0-MS.txt",
+            "page": null
+          },
+          "marks": null,
+          "level": null,
+          "mark_range": null,
+          "assessment_objective": null,
+          "specification_reference": null
+        },
+        {
+          "id": "ms_09_0-genetics-point-8",
+          "type": "indicative_point",
+          "text": "• (genetic) variation in a species",
+          "order": 25,
+          "parent_id": "ms_09_0-genetics",
+          "annotations": [
+            {
+              "type": "domain_term",
+              "text": "genetic",
+              "start": 3,
+              "end": 10
+            },
+            {
+              "type": "domain_term",
+              "text": "variation",
+              "start": 12,
+              "end": 21
+            },
+            {
+              "type": "domain_term",
+              "text": "species",
+              "start": 27,
+              "end": 34
+            }
+          ],
+          "source": {
+            "file": "B-JUN23-84612H-09_0-MS.txt",
+            "page": null
+          },
+          "marks": null,
+          "level": null,
+          "mark_range": null,
+          "assessment_objective": null,
+          "specification_reference": null
+        },
+        {
+          "id": "ms_09_0-genetics-point-9",
+          "type": "indicative_point",
+          "text": "• (variation) due to mutation or change in gene (structure)",
+          "order": 26,
+          "parent_id": "ms_09_0-genetics",
+          "annotations": [
+            {
+              "type": "domain_term",
+              "text": "variation",
+              "start": 3,
+              "end": 12
+            },
+            {
+              "type": "domain_term",
+              "text": "mutation",
+              "start": 21,
+              "end": 29
+            },
+            {
+              "type": "domain_term",
+              "text": "gene",
+              "start": 43,
+              "end": 47
+            },
+            {
+              "type": "domain_term",
+              "text": "structure",
+              "start": 49,
+              "end": 58
+            }
+          ],
+          "source": {
+            "file": "B-JUN23-84612H-09_0-MS.txt",
+            "page": null
+          },
+          "marks": null,
+          "level": null,
+          "mark_range": null,
+          "assessment_objective": null,
+          "specification_reference": null
+        },
+        {
+          "id": "ms_09_0-genetics-point-10",
+          "type": "indicative_point",
+          "text": "• individuals with advantageous characteristics more likely to \nsurvive",
+          "order": 27,
+          "parent_id": "ms_09_0-genetics",
+          "annotations": [
+            {
+              "type": "domain_term",
+              "text": "individuals",
+              "start": 2,
+              "end": 13
+            },
+            {
+              "type": "domain_term",
+              "text": "advantageous characteristics",
+              "start": 19,
+              "end": 47
+            },
+            {
+              "type": "domain_term",
+              "text": "survive",
+              "start": 64,
+              "end": 71
+            }
+          ],
+          "source": {
+            "file": "B-JUN23-84612H-09_0-MS.txt",
+            "page": null
+          },
+          "marks": null,
+          "level": null,
+          "mark_range": null,
+          "assessment_objective": null,
+          "specification_reference": null
+        },
+        {
+          "id": "ms_09_0-genetics-point-11",
+          "type": "indicative_point",
+          "text": "• individuals with advantageous characteristics more likely to \nreproduce",
+          "order": 28,
+          "parent_id": "ms_09_0-genetics",
+          "annotations": [
+            {
+              "type": "domain_term",
+              "text": "individuals",
+              "start": 2,
+              "end": 13
+            },
+            {
+              "type": "domain_term",
+              "text": "advantageous characteristics",
+              "start": 19,
+              "end": 47
+            },
+            {
+              "type": "domain_term",
+              "text": "reproduce",
+              "start": 64,
+              "end": 73
+            }
+          ],
+          "source": {
+            "file": "B-JUN23-84612H-09_0-MS.txt",
+            "page": null
+          },
+          "marks": null,
+          "level": null,
+          "mark_range": null,
+          "assessment_objective": null,
+          "specification_reference": null
+        },
+        {
+          "id": "ms_09_0-genetics-point-12",
+          "type": "indicative_point",
+          "text": "• (survivors) pass on (advantageous) alleles / genes",
+          "order": 29,
+          "parent_id": "ms_09_0-genetics",
+          "annotations": [
+            {
+              "type": "domain_term",
+              "text": "survivors",
+              "start": 3,
+              "end": 12
+            },
+            {
+              "type": "domain_term",
+              "text": "advantageous",
+              "start": 23,
+              "end": 35
+            },
+            {
+              "type": "domain_term",
+              "text": "alleles",
+              "start": 37,
+              "end": 44
+            },
+            {
+              "type": "domain_term",
+              "text": "genes",
+              "start": 47,
+              "end": 52
+            }
+          ],
+          "source": {
+            "file": "B-JUN23-84612H-09_0-MS.txt",
+            "page": null
+          },
+          "marks": null,
+          "level": null,
+          "mark_range": null,
+          "assessment_objective": null,
+          "specification_reference": null
+        },
+        {
+          "id": "ms_09_0-genetics-point-13",
+          "type": "indicative_point",
+          "text": "• eg of evolution (such as antibiotic resistance in bacteria)",
+          "order": 30,
+          "parent_id": "ms_09_0-genetics",
+          "annotations": [
+            {
+              "type": "domain_term",
+              "text": "evolution",
+              "start": 8,
+              "end": 17
+            },
+            {
+              "type": "domain_term",
+              "text": "antibiotic resistance",
+              "start": 27,
+              "end": 48
+            },
+            {
+              "type": "domain_term",
+              "text": "bacteria",
+              "start": 52,
+              "end": 60
+            }
+          ],
+          "source": {
+            "file": "B-JUN23-84612H-09_0-MS.txt",
+            "page": null
+          },
+          "marks": null,
+          "level": null,
+          "mark_range": null,
+          "assessment_objective": null,
+          "specification_reference": null
+        },
+        {
+          "id": "ms_09_0-genetics-point-14",
+          "type": "indicative_point",
+          "text": "• new species arise when sufficient changes occur to prevent \n(successful) reproduction",
+          "order": 31,
+          "parent_id": "ms_09_0-genetics",
+          "annotations": [
+            {
+              "type": "domain_term",
+              "text": "new species",
+              "start": 2,
+              "end": 13
+            },
+            {
+              "type": "domain_term",
+              "text": "reproduction",
+              "start": 75,
+              "end": 87
+            }
+          ],
+          "source": {
+            "file": "B-JUN23-84612H-09_0-MS.txt",
+            "page": null
+          },
+          "marks": null,
+          "level": null,
+          "mark_range": null,
+          "assessment_objective": null,
+          "specification_reference": null
+        },
+        {
+          "id": "ms_09_0-level-3-rule",
+          "type": "level_rule",
+          "text": "For Level 3, the response must include details about fossils and  about the mechanisms of genetics.",
+          "order": 32,
+          "parent_id": null,
+          "annotations": [
+            {
+              "type": "qualifier",
+              "text": "must",
+              "start": 26,
+              "end": 30
+            },
+            {
+              "type": "domain_term",
+              "text": "fossils",
+              "start": 53,
+              "end": 60
+            },
+            {
+              "type": "domain_term",
+              "text": "mechanisms of genetics",
+              "start": 76,
+              "end": 98
+            }
+          ],
+          "source": {
+            "file": "B-JUN23-84612H-09_0-MS.txt",
+            "page": null
+          },
+          "marks": null,
+          "level": 3,
+          "mark_range": null,
+          "assessment_objective": null,
+          "specification_reference": null
+        },
+        {
+          "id": "ms_09_0-level-2-rule",
+          "type": "level_rule",
+          "text": "For Level 2, the response should include descriptions about fossils and / or genetics.",
+          "order": 33,
+          "parent_id": null,
+          "annotations": [
+            {
+              "type": "qualifier",
+              "text": "should",
+              "start": 26,
+              "end": 32
+            },
+            {
+              "type": "domain_term",
+              "text": "fossils",
+              "start": 60,
+              "end": 67
+            },
+            {
+              "type": "domain_term",
+              "text": "genetics",
+              "start": 77,
+              "end": 85
+            }
+          ],
+          "source": {
+            "file": "B-JUN23-84612H-09_0-MS.txt",
+            "page": null
+          },
+          "marks": null,
+          "level": 2,
+          "mark_range": null,
+          "assessment_objective": null,
+          "specification_reference": null
+        }
+      ]
+    },
+    {
+      "document_id": "commentary_09_0",
+      "document_type": "commentary",
+      "source_file": "B-JUN23-84612H-09_0-C.txt",
+      "segments": [
+        {
+          "id": "commentary_09_0-heading",
+          "type": "commentary_heading",
+          "text": "Q09.0",
+          "order": 1,
+          "parent_id": null,
+          "annotations": [],
+          "source": {
+            "file": "B-JUN23-84612H-09_0-C.txt",
+            "page": null
+          },
+          "marks": null,
+          "level": null,
+          "mark_range": null,
+          "assessment_objective": null,
+          "specification_reference": null
+        },
+        {
+          "id": "commentary_09_0-introduction",
+          "type": "commentary_text",
+          "text": "This is the third ‘Extended Response’ question on the paper. You are again reminded that such questions are marked holistically. You will see that there are overall generic descriptions for the three levels of response at the top of the scheme, giving a hierarchy of response. Within each Level of Response there are two marks.",
+          "order": 2,
+          "parent_id": null,
+          "annotations": [
+            {
+              "type": "quantifier",
+              "text": "third",
+              "start": 12,
+              "end": 17
+            },
+            {
+              "type": "quantifier",
+              "text": "three",
+              "start": 194,
+              "end": 199
+            },
+            {
+              "type": "quantifier",
+              "text": "two",
+              "start": 317,
+              "end": 320
+            }
+          ],
+          "source": {
+            "file": "B-JUN23-84612H-09_0-C.txt",
+            "page": null
+          },
+          "marks": null,
+          "level": null,
+          "mark_range": null,
+          "assessment_objective": null,
+          "specification_reference": null
+        },
+        {
+          "id": "commentary_09_0-overview",
+          "type": "commentary_text",
+          "text": "Remember the question asks students to explain how our understanding of evolution has developed so we are looking for links within the fossil evidence and genetics. The indicative content has been divided into two blocks of bullet points i.e.",
+          "order": 3,
+          "parent_id": null,
+          "annotations": [
+            {
+              "type": "command_word",
+              "text": "explain",
+              "start": 39,
+              "end": 46
+            },
+            {
+              "type": "domain_term",
+              "text": "evolution",
+              "start": 72,
+              "end": 81
+            },
+            {
+              "type": "domain_term",
+              "text": "fossil evidence",
+              "start": 135,
+              "end": 150
+            },
+            {
+              "type": "domain_term",
+              "text": "genetics",
+              "start": 155,
+              "end": 163
+            },
+            {
+              "type": "quantifier",
+              "text": "two",
+              "start": 210,
+              "end": 213
+            }
+          ],
+          "source": {
+            "file": "B-JUN23-84612H-09_0-C.txt",
+            "page": null
+          },
+          "marks": null,
+          "level": null,
+          "mark_range": null,
+          "assessment_objective": null,
+          "specification_reference": null
+        },
+        {
+          "id": "commentary_09_0-fossil-blocks",
+          "type": "commentary_text",
+          "text": "Fossil Evidence: subdivided into the details of what fossils tell us (block 1) and how we can use this information (block 2)",
+          "order": 4,
+          "parent_id": null,
+          "annotations": [
+            {
+              "type": "domain_term",
+              "text": "Fossil Evidence",
+              "start": 0,
+              "end": 15
+            },
+            {
+              "type": "domain_term",
+              "text": "fossils",
+              "start": 53,
+              "end": 60
+            }
+          ],
+          "source": {
+            "file": "B-JUN23-84612H-09_0-C.txt",
+            "page": null
+          },
+          "marks": null,
+          "level": null,
+          "mark_range": null,
+          "assessment_objective": null,
+          "specification_reference": null
+        },
+        {
+          "id": "commentary_09_0-genetics-blocks",
+          "type": "commentary_text",
+          "text": "and \n\nGenetics: subdivided into details about the development of our understanding of genetics and genetic mechanisms (block 3) and how genetics relates to natural selection and the origin of new species (block 4).",
+          "order": 5,
+          "parent_id": null,
+          "annotations": [
+            {
+              "type": "domain_term",
+              "text": "Genetics",
+              "start": 6,
+              "end": 14
+            },
+            {
+              "type": "domain_term",
+              "text": "genetic mechanisms",
+              "start": 99,
+              "end": 117
+            },
+            {
+              "type": "domain_term",
+              "text": "natural selection",
+              "start": 156,
+              "end": 173
+            },
+            {
+              "type": "domain_term",
+              "text": "origin of new species",
+              "start": 182,
+              "end": 203
+            }
+          ],
+          "source": {
+            "file": "B-JUN23-84612H-09_0-C.txt",
+            "page": null
+          },
+          "marks": null,
+          "level": null,
+          "mark_range": null,
+          "assessment_objective": null,
+          "specification_reference": null
+        },
+        {
+          "id": "commentary_09_0-level-3-guidance",
+          "type": "commentary_guidance",
+          "text": "To gain access to level 3, a student needs to include details about fossils and the mechanisms of genetics (blocks 1 and 3).",
+          "order": 6,
+          "parent_id": null,
+          "annotations": [
+            {
+              "type": "qualifier",
+              "text": "needs",
+              "start": 37,
+              "end": 42
+            },
+            {
+              "type": "domain_term",
+              "text": "fossils",
+              "start": 68,
+              "end": 75
+            },
+            {
+              "type": "domain_term",
+              "text": "mechanisms of genetics",
+              "start": 84,
+              "end": 106
+            }
+          ],
+          "source": {
+            "file": "B-JUN23-84612H-09_0-C.txt",
+            "page": null
+          },
+          "marks": null,
+          "level": 3,
+          "mark_range": null,
+          "assessment_objective": null,
+          "specification_reference": null
+        },
+        {
+          "id": "commentary_09_0-level-2-guidance",
+          "type": "commentary_guidance",
+          "text": "To gain access to level 2 the response should include descriptions about fossils and / or genetics.",
+          "order": 7,
+          "parent_id": null,
+          "annotations": [
+            {
+              "type": "qualifier",
+              "text": "should",
+              "start": 39,
+              "end": 45
+            },
+            {
+              "type": "domain_term",
+              "text": "fossils",
+              "start": 73,
+              "end": 80
+            },
+            {
+              "type": "domain_term",
+              "text": "genetics",
+              "start": 90,
+              "end": 98
+            }
+          ],
+          "source": {
+            "file": "B-JUN23-84612H-09_0-C.txt",
+            "page": null
+          },
+          "marks": null,
+          "level": 2,
+          "mark_range": null,
+          "assessment_objective": null,
+          "specification_reference": null
+        },
+        {
+          "id": "commentary_09_0-level-1-guidance",
+          "type": "commentary_guidance",
+          "text": "A level 1 response must include at least one idea about fossils or genetics.",
+          "order": 8,
+          "parent_id": null,
+          "annotations": [
+            {
+              "type": "qualifier",
+              "text": "must",
+              "start": 19,
+              "end": 23
+            },
+            {
+              "type": "quantifier",
+              "text": "at least one",
+              "start": 32,
+              "end": 44
+            },
+            {
+              "type": "domain_term",
+              "text": "fossils",
+              "start": 56,
+              "end": 63
+            },
+            {
+              "type": "domain_term",
+              "text": "genetics",
+              "start": 67,
+              "end": 75
+            }
+          ],
+          "source": {
+            "file": "B-JUN23-84612H-09_0-C.txt",
+            "page": null
+          },
+          "marks": null,
+          "level": 1,
+          "mark_range": null,
+          "assessment_objective": null,
+          "specification_reference": null
+        },
+        {
+          "id": "commentary_09_0-holistic-guidance",
+          "type": "commentary_guidance",
+          "text": "The bullet points of the mark scheme could be written in any order in the response, and we are looking at the entire answer holistically.",
+          "order": 9,
+          "parent_id": null,
+          "annotations": [
+            {
+              "type": "qualifier",
+              "text": "any order",
+              "start": 57,
+              "end": 66
+            },
+            {
+              "type": "qualifier",
+              "text": "entire",
+              "start": 110,
+              "end": 116
+            }
+          ],
+          "source": {
+            "file": "B-JUN23-84612H-09_0-C.txt",
+            "page": null
+          },
+          "marks": null,
+          "level": null,
+          "mark_range": null,
+          "assessment_objective": null,
+          "specification_reference": null
+        },
+        {
+          "id": "commentary_09_0-credit-guidance",
+          "type": "commentary_guidance",
+          "text": "As a reminder, the list of indicative content is not exhaustive so credit can be given to other ideas that are of the same standard.",
+          "order": 10,
+          "parent_id": null,
+          "annotations": [
+            {
+              "type": "qualifier",
+              "text": "not exhaustive",
+              "start": 49,
+              "end": 63
+            }
+          ],
+          "source": {
+            "file": "B-JUN23-84612H-09_0-C.txt",
+            "page": null
+          },
+          "marks": null,
+          "level": null,
+          "mark_range": null,
+          "assessment_objective": null,
+          "specification_reference": null
+        },
+        {
+          "id": "commentary_09_0-marking-process",
+          "type": "commentary_guidance",
+          "text": "It will help your judgement of the level if you put stars in the left margin and in the right margin. Please ensure you have a copy of the mark scheme and commentary information available to you as you mark this question.",
+          "order": 11,
+          "parent_id": null,
+          "annotations": [
+            {
+              "type": "command_word",
+              "text": "Please ensure",
+              "start": 102,
+              "end": 115
+            }
+          ],
+          "source": {
+            "file": "B-JUN23-84612H-09_0-C.txt",
+            "page": null
+          },
+          "marks": null,
+          "level": null,
+          "mark_range": null,
+          "assessment_objective": null,
+          "specification_reference": null
+        },
+        {
+          "id": "commentary_09_0-bp8",
+          "type": "commentary_guidance",
+          "text": "For bp 8, a description or reference to evolutionary trees (how the evolution of one ancestral species into another can be mapped) will suffice.",
+          "order": 12,
+          "parent_id": null,
+          "annotations": [
+            {
+              "type": "domain_term",
+              "text": "evolutionary trees",
+              "start": 40,
+              "end": 58
+            },
+            {
+              "type": "domain_term",
+              "text": "evolution",
+              "start": 68,
+              "end": 77
+            },
+            {
+              "type": "quantifier",
+              "text": "one",
+              "start": 81,
+              "end": 84
+            },
+            {
+              "type": "domain_term",
+              "text": "ancestral species",
+              "start": 85,
+              "end": 102
+            }
+          ],
+          "source": {
+            "file": "B-JUN23-84612H-09_0-C.txt",
+            "page": null
+          },
+          "marks": null,
+          "level": null,
+          "mark_range": null,
+          "assessment_objective": null,
+          "specification_reference": null
+        },
+        {
+          "id": "commentary_09_0-bp9",
+          "type": "commentary_guidance",
+          "text": "For bp9, we only need a brief description of how a fossil may form e.g., an insect trapped in amber.",
+          "order": 13,
+          "parent_id": null,
+          "annotations": [
+            {
+              "type": "qualifier",
+              "text": "only",
+              "start": 12,
+              "end": 16
+            },
+            {
+              "type": "domain_term",
+              "text": "fossil",
+              "start": 51,
+              "end": 57
+            },
+            {
+              "type": "domain_term",
+              "text": "insect trapped in amber",
+              "start": 76,
+              "end": 99
+            }
+          ],
+          "source": {
+            "file": "B-JUN23-84612H-09_0-C.txt",
+            "page": null
+          },
+          "marks": null,
+          "level": null,
+          "mark_range": null,
+          "assessment_objective": null,
+          "specification_reference": null
+        },
+        {
+          "id": "commentary_09_0-bp10",
+          "type": "commentary_guidance",
+          "text": "For bp10, a simple description of Mendel’s experiments will suffice e.g. ‘he crossed peas with different characteristics and counted the offspring’.",
+          "order": 14,
+          "parent_id": null,
+          "annotations": [
+            {
+              "type": "domain_term",
+              "text": "Mendel’s experiments",
+              "start": 34,
+              "end": 54
+            },
+            {
+              "type": "domain_term",
+              "text": "crossed",
+              "start": 77,
+              "end": 84
+            },
+            {
+              "type": "domain_term",
+              "text": "peas",
+              "start": 85,
+              "end": 89
+            },
+            {
+              "type": "domain_term",
+              "text": "characteristics",
+              "start": 105,
+              "end": 120
+            },
+            {
+              "type": "domain_term",
+              "text": "offspring",
+              "start": 137,
+              "end": 146
+            }
+          ],
+          "source": {
+            "file": "B-JUN23-84612H-09_0-C.txt",
+            "page": null
+          },
+          "marks": null,
+          "level": null,
+          "mark_range": null,
+          "assessment_objective": null,
+          "specification_reference": null
+        },
+        {
+          "id": "commentary_09_0-bp15",
+          "type": "commentary_guidance",
+          "text": "For bp15, we do not need any details of DNA structure, just that it was discovered.",
+          "order": 15,
+          "parent_id": null,
+          "annotations": [
+            {
+              "type": "qualifier",
+              "text": "not",
+              "start": 16,
+              "end": 19
+            },
+            {
+              "type": "qualifier",
+              "text": "any",
+              "start": 25,
+              "end": 28
+            },
+            {
+              "type": "domain_term",
+              "text": "DNA structure",
+              "start": 40,
+              "end": 53
+            },
+            {
+              "type": "qualifier",
+              "text": "just",
+              "start": 55,
+              "end": 59
+            }
+          ],
+          "source": {
+            "file": "B-JUN23-84612H-09_0-C.txt",
+            "page": null
+          },
+          "marks": null,
+          "level": null,
+          "mark_range": null,
+          "assessment_objective": null,
+          "specification_reference": null
+        },
+        {
+          "id": "commentary_09_0-block-4",
+          "type": "commentary_text",
+          "text": "The block 4 bullet points describe the story of how variation in species, brought about by mutation, can eventually give rise to new species.",
+          "order": 16,
+          "parent_id": null,
+          "annotations": [
+            {
+              "type": "domain_term",
+              "text": "variation in species",
+              "start": 52,
+              "end": 72
+            },
+            {
+              "type": "domain_term",
+              "text": "mutation",
+              "start": 91,
+              "end": 99
+            },
+            {
+              "type": "domain_term",
+              "text": "new species",
+              "start": 129,
+              "end": 140
+            }
+          ],
+          "source": {
+            "file": "B-JUN23-84612H-09_0-C.txt",
+            "page": null
+          },
+          "marks": null,
+          "level": null,
+          "mark_range": null,
+          "assessment_objective": null,
+          "specification_reference": null
+        }
+      ]
+    }
+  ],
+  "extraction": {
+    "model": "gpt-5.6",
+    "timestamp": "2026-12-07T19:27:55.793512+00:00",
+    "requires_review": false,
+    "warnings": []
+  }
+}
