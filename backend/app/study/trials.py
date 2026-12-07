@@ -130,7 +130,11 @@ def next_or_resume_trial(
             if trial["response_id"] == next_response["response_id"] and trial["status"] == "open":
                 return {"trial": trial, "created": False}
 
-    marking_session = judgement_store.create_session(participant_id, label="study-trial")
+    marking_session = judgement_store.create_session(
+        participant_id,
+        label="study-trial",
+        participant_id=participant_id,
+    )
     trial = store.create_trial(
         participant_id=participant_id,
         assessment_id=assessment_id,

@@ -1,0 +1,10 @@
+{
+  "schema_version": "1.0",
+  "study_id": "pilot-study",
+  "participants": [
+    {
+      "participant_id": "BIO-001",
+      "token": "REPLACE_WITH_python_-m_app.cli_issue-study-tokens_OUTPUT"
+    }
+  ]
+}

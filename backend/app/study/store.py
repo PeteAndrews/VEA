@@ -1,23 +1,24 @@
-"""SQLite persistence for study assignments, sessions, and trials."""
+"""PostgreSQL persistence for study assignments, sessions, and trials."""
 
 from __future__ import annotations
 
 import hashlib
-import os
+import json
 import secrets
-import sqlite3
 import uuid
-from contextlib import contextmanager
-from datetime import datetime, timezone
-from pathlib import Path
-from typing import Any, Iterator
+import zlib
+from datetime import datetime, timedelta, timezone
+from typing import Any
+
+from psycopg import errors
+from psycopg.types.json import Json
+
+from app.db import open_pool, transaction
+from app.study.security import study_session_ttl_hours
 
 
-SCHEMA_VERSION = 5
-
-
-def _utc_now() -> str:
-    return datetime.now(timezone.utc).isoformat()
+def _utc_now() -> datetime:
+    return datetime.now(timezone.utc)
 
 
 def _new_id(prefix: str) -> str:
@@ -28,205 +29,79 @@ def hash_token(token: str) -> str:
     return hashlib.sha256(token.encode("utf-8")).hexdigest()
 
 
+def _trial_create_lock_key(participant_id: str, assessment_id: str, response_id: str) -> int:
+    raw = f"{participant_id}\0{assessment_id}\0{response_id}".encode("utf-8")
+    return zlib.crc32(raw) & 0x7FFFFFFF
+
+
+def _iso(value: Any) -> Any:
+    if isinstance(value, datetime):
+        return value.isoformat()
+    return value
+
+
+def _parse_updated_at(value: Any) -> datetime:
+    if isinstance(value, datetime):
+        dt = value
+    else:
+        text = str(value).strip()
+        if text.endswith("Z"):
+            text = f"{text[:-1]}+00:00"
+        dt = datetime.fromisoformat(text)
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=timezone.utc)
+    return dt.astimezone(timezone.utc)
+
+
+def _canonical_updated_at(value: Any) -> str:
+    return _parse_updated_at(value).isoformat()
+
+
+def _updated_at_matches(stored: Any, expected: str) -> bool:
+    try:
+        return _parse_updated_at(stored) == _parse_updated_at(expected)
+    except (TypeError, ValueError):
+        return False
+
+
+def _monotonic_updated_at(previous: Any | None) -> datetime:
+    """Ensure updated_at strictly increases so rapid writes cannot look unchanged."""
+    now = _utc_now()
+    if previous is None:
+        return now
+    prev = _parse_updated_at(previous)
+    if now <= prev:
+        return prev + timedelta(microseconds=1)
+    return now
+
+
+def _serialize_row(row: dict[str, Any] | None) -> dict[str, Any] | None:
+    if row is None:
+        return None
+    return {key: _iso(val) for key, val in dict(row).items()}
+
+
+def _assignment_key(questions: list[dict[str, Any]]) -> tuple[tuple[str, str, int, str], ...]:
+    return tuple(
+        sorted(
+            (
+                str(item["assessment_id"]),
+                str(item["artifact_version"]),
+                int(item["question_order"]),
+                str(item.get("condition", "vea")),
+            )
+            for item in questions
+        )
+    )
+
+
 class StudyStore:
-    def __init__(self, db_path: str | Path) -> None:
-        self.db_path = Path(db_path)
-        self.db_path.parent.mkdir(parents=True, exist_ok=True)
-        self._init_db()
+    def __init__(self) -> None:
+        open_pool()
 
     @classmethod
     def from_env(cls) -> StudyStore:
-        path = os.getenv("VEA_STUDY_DB", "data/study.db")
-        return cls(path)
-
-    @contextmanager
-    def connect(self) -> Iterator[sqlite3.Connection]:
-        conn = sqlite3.connect(self.db_path)
-        conn.row_factory = sqlite3.Row
-        conn.execute("PRAGMA foreign_keys = ON")
-        try:
-            yield conn
-            conn.commit()
-        except Exception:
-            conn.rollback()
-            raise
-        finally:
-            conn.close()
-
-    def _init_db(self) -> None:
-        with self.connect() as conn:
-            conn.execute(
-                """
-                CREATE TABLE IF NOT EXISTS schema_migrations (
-                    version INTEGER PRIMARY KEY,
-                    applied_at TEXT NOT NULL
-                )
-                """
-            )
-            row = conn.execute("SELECT MAX(version) AS version FROM schema_migrations").fetchone()
-            current = row["version"] or 0
-            if current < SCHEMA_VERSION:
-                if current == 0:
-                    self._apply_schema(conn)
-                else:
-                    self._migrate_schema(conn, current)
-                conn.execute(
-                    "INSERT INTO schema_migrations (version, applied_at) VALUES (?, ?)",
-                    (SCHEMA_VERSION, _utc_now()),
-                )
-
-    def _migrate_schema(self, conn: sqlite3.Connection, current: int) -> None:
-        if current < 3:
-            columns = {
-                row[1] for row in conn.execute("PRAGMA table_info(participant_questions)").fetchall()
-            }
-            if "condition" not in columns:
-                conn.execute(
-                    "ALTER TABLE participant_questions ADD COLUMN condition TEXT NOT NULL DEFAULT 'vea'"
-                )
-        if current < 4:
-            self._migrate_walkthrough_completions_v4(conn)
-        if current < 5:
-            self._migrate_questionnaires_v5(conn)
-
-    def _migrate_walkthrough_completions_v4(self, conn: sqlite3.Connection) -> None:
-        table = conn.execute(
-            "SELECT name FROM sqlite_master WHERE type='table' AND name='walkthrough_completions'"
-        ).fetchone()
-        if not table:
-            conn.execute(
-                """
-                CREATE TABLE walkthrough_completions (
-                    participant_id TEXT NOT NULL REFERENCES participants(participant_id),
-                    condition TEXT NOT NULL,
-                    marking_session_id TEXT NOT NULL,
-                    final_mark INTEGER NOT NULL,
-                    completed_at TEXT NOT NULL,
-                    PRIMARY KEY (participant_id, condition)
-                )
-                """
-            )
-            return
-        columns = {row[1] for row in conn.execute("PRAGMA table_info(walkthrough_completions)").fetchall()}
-        if "condition" in columns:
-            return
-        conn.executescript(
-            """
-            CREATE TABLE walkthrough_completions_new (
-                participant_id TEXT NOT NULL REFERENCES participants(participant_id),
-                condition TEXT NOT NULL,
-                marking_session_id TEXT NOT NULL,
-                final_mark INTEGER NOT NULL,
-                completed_at TEXT NOT NULL,
-                PRIMARY KEY (participant_id, condition)
-            );
-            INSERT INTO walkthrough_completions_new (
-                participant_id, condition, marking_session_id, final_mark, completed_at
-            )
-            SELECT participant_id, 'vea', marking_session_id, final_mark, completed_at
-            FROM walkthrough_completions;
-            DROP TABLE walkthrough_completions;
-            ALTER TABLE walkthrough_completions_new RENAME TO walkthrough_completions;
-            """
-        )
-
-    def _migrate_questionnaires_v5(self, conn: sqlite3.Connection) -> None:
-        columns = {row[1] for row in conn.execute("PRAGMA table_info(participants)").fetchall()}
-        if "interface_labels" not in columns:
-            conn.execute("ALTER TABLE participants ADD COLUMN interface_labels TEXT")
-        conn.execute(
-            """
-            CREATE TABLE IF NOT EXISTS questionnaire_responses (
-                participant_id TEXT NOT NULL REFERENCES participants(participant_id),
-                questionnaire_key TEXT NOT NULL,
-                scope TEXT NOT NULL,
-                version INTEGER NOT NULL,
-                answers_json TEXT NOT NULL,
-                context_json TEXT,
-                status TEXT NOT NULL,
-                started_at TEXT NOT NULL,
-                updated_at TEXT NOT NULL,
-                submitted_at TEXT,
-                PRIMARY KEY (participant_id, questionnaire_key, scope)
-            )
-            """
-        )
-
-    def _apply_schema(self, conn: sqlite3.Connection) -> None:
-        conn.executescript(
-            """
-            CREATE TABLE IF NOT EXISTS participants (
-                participant_id TEXT PRIMARY KEY,
-                study_id TEXT NOT NULL,
-                token_digest TEXT NOT NULL UNIQUE,
-                condition TEXT NOT NULL,
-                subject TEXT NOT NULL,
-                experience TEXT NOT NULL,
-                interface_labels TEXT,
-                created_at TEXT NOT NULL
-            );
-
-            CREATE TABLE IF NOT EXISTS participant_questions (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                participant_id TEXT NOT NULL REFERENCES participants(participant_id),
-                assessment_id TEXT NOT NULL,
-                artifact_version TEXT NOT NULL,
-                question_order INTEGER NOT NULL,
-                condition TEXT NOT NULL DEFAULT 'vea',
-                UNIQUE(participant_id, assessment_id)
-            );
-
-            CREATE TABLE IF NOT EXISTS study_sessions (
-                session_id TEXT PRIMARY KEY,
-                participant_id TEXT NOT NULL REFERENCES participants(participant_id),
-                created_at TEXT NOT NULL,
-                last_seen_at TEXT NOT NULL
-            );
-
-            CREATE TABLE IF NOT EXISTS trials (
-                trial_id TEXT PRIMARY KEY,
-                participant_id TEXT NOT NULL REFERENCES participants(participant_id),
-                assessment_id TEXT NOT NULL,
-                artifact_version TEXT NOT NULL,
-                response_id TEXT NOT NULL,
-                candidate_id TEXT NOT NULL,
-                response_order INTEGER NOT NULL,
-                marking_session_id TEXT NOT NULL UNIQUE,
-                status TEXT NOT NULL DEFAULT 'open',
-                created_at TEXT NOT NULL,
-                UNIQUE(participant_id, assessment_id, response_id)
-            );
-
-            CREATE TABLE IF NOT EXISTS trial_submissions (
-                trial_id TEXT PRIMARY KEY REFERENCES trials(trial_id),
-                final_mark INTEGER NOT NULL,
-                submitted_at TEXT NOT NULL
-            );
-
-            CREATE TABLE IF NOT EXISTS questionnaire_responses (
-                participant_id TEXT NOT NULL REFERENCES participants(participant_id),
-                questionnaire_key TEXT NOT NULL,
-                scope TEXT NOT NULL,
-                version INTEGER NOT NULL,
-                answers_json TEXT NOT NULL,
-                context_json TEXT,
-                status TEXT NOT NULL,
-                started_at TEXT NOT NULL,
-                updated_at TEXT NOT NULL,
-                submitted_at TEXT,
-                PRIMARY KEY (participant_id, questionnaire_key, scope)
-            );
-
-            CREATE TABLE IF NOT EXISTS walkthrough_completions (
-                participant_id TEXT NOT NULL REFERENCES participants(participant_id),
-                condition TEXT NOT NULL,
-                marking_session_id TEXT NOT NULL,
-                final_mark INTEGER NOT NULL,
-                completed_at TEXT NOT NULL,
-                PRIMARY KEY (participant_id, condition)
-            );
-            """
-        )
+        return cls()
 
     def upsert_participant(
         self,
@@ -238,20 +113,28 @@ class StudyStore:
         subject: str,
         experience: str,
     ) -> None:
-        with self.connect() as conn:
+        with transaction() as conn:
             conn.execute(
                 """
                 INSERT INTO participants (
                     participant_id, study_id, token_digest, condition, subject, experience, created_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?)
-                ON CONFLICT(participant_id) DO UPDATE SET
-                    study_id=excluded.study_id,
-                    token_digest=excluded.token_digest,
-                    condition=excluded.condition,
-                    subject=excluded.subject,
-                    experience=excluded.experience
+                ) VALUES (%s, %s, %s, %s, %s, %s, %s)
+                ON CONFLICT (participant_id) DO UPDATE SET
+                    study_id = EXCLUDED.study_id,
+                    token_digest = EXCLUDED.token_digest,
+                    condition = EXCLUDED.condition,
+                    subject = EXCLUDED.subject,
+                    experience = EXCLUDED.experience
                 """,
-                (participant_id, study_id, token_digest, condition, subject, experience, _utc_now()),
+                (
+                    participant_id,
+                    study_id,
+                    token_digest,
+                    condition,
+                    subject,
+                    experience,
+                    _utc_now(),
+                ),
             )
 
     def replace_participant_questions(
@@ -259,14 +142,20 @@ class StudyStore:
         participant_id: str,
         questions: list[dict[str, Any]],
     ) -> None:
-        with self.connect() as conn:
-            conn.execute("DELETE FROM participant_questions WHERE participant_id = ?", (participant_id,))
+        current = self.list_participant_questions(participant_id)
+        if _assignment_key(current) == _assignment_key(questions):
+            return
+        with transaction() as conn:
+            conn.execute(
+                "DELETE FROM participant_questions WHERE participant_id = %s",
+                (participant_id,),
+            )
             for item in questions:
                 conn.execute(
                     """
                     INSERT INTO participant_questions (
                         participant_id, assessment_id, artifact_version, question_order, condition
-                    ) VALUES (?, ?, ?, ?, ?)
+                    ) VALUES (%s, %s, %s, %s, %s)
                     """,
                     (
                         participant_id,
@@ -278,67 +167,124 @@ class StudyStore:
                 )
 
     def get_participant_by_token_digest(self, token_digest: str) -> dict[str, Any] | None:
-        with self.connect() as conn:
+        with transaction() as conn:
             row = conn.execute(
-                "SELECT * FROM participants WHERE token_digest = ?",
+                "SELECT * FROM participants WHERE token_digest = %s",
                 (token_digest,),
             ).fetchone()
-            return dict(row) if row else None
+        return _serialize_row(row)
 
     def get_participant(self, participant_id: str) -> dict[str, Any] | None:
-        with self.connect() as conn:
+        with transaction() as conn:
             row = conn.execute(
-                "SELECT * FROM participants WHERE participant_id = ?",
+                "SELECT * FROM participants WHERE participant_id = %s",
                 (participant_id,),
             ).fetchone()
-            return dict(row) if row else None
+        return _serialize_row(row)
 
     def list_participant_questions(self, participant_id: str) -> list[dict[str, Any]]:
-        with self.connect() as conn:
+        with transaction() as conn:
             rows = conn.execute(
                 """
                 SELECT assessment_id, artifact_version, question_order, condition
                 FROM participant_questions
-                WHERE participant_id = ?
+                WHERE participant_id = %s
                 ORDER BY question_order ASC, assessment_id ASC
                 """,
                 (participant_id,),
             ).fetchall()
-            return [dict(row) for row in rows]
+        return [_serialize_row(dict(row)) for row in rows]  # type: ignore[misc]
 
     def create_study_session(self, participant_id: str) -> dict[str, Any]:
         session_id = _new_id("ss")
         now = _utc_now()
-        with self.connect() as conn:
+        ttl = study_session_ttl_hours()
+        expires_at = now + timedelta(hours=ttl)
+        with transaction() as conn:
             conn.execute(
                 """
-                INSERT INTO study_sessions (session_id, participant_id, created_at, last_seen_at)
-                VALUES (?, ?, ?, ?)
+                UPDATE study_sessions
+                SET revoked_at = %s
+                WHERE participant_id = %s AND revoked_at IS NULL
                 """,
-                (session_id, participant_id, now, now),
+                (now, participant_id),
             )
-        return {"session_id": session_id, "participant_id": participant_id, "created_at": now}
+            conn.execute(
+                """
+                INSERT INTO study_sessions (
+                    session_id, participant_id, created_at, last_seen_at, expires_at
+                ) VALUES (%s, %s, %s, %s, %s)
+                """,
+                (session_id, participant_id, now, now, expires_at),
+            )
+        return {
+            "session_id": session_id,
+            "participant_id": participant_id,
+            "created_at": now.isoformat(),
+            "expires_at": expires_at.isoformat(),
+        }
 
     def touch_study_session(self, session_id: str) -> dict[str, Any] | None:
         now = _utc_now()
-        with self.connect() as conn:
+        ttl = study_session_ttl_hours()
+        expires_at = now + timedelta(hours=ttl)
+        with transaction() as conn:
+            row = conn.execute(
+                """
+                SELECT * FROM study_sessions
+                WHERE session_id = %s
+                FOR UPDATE
+                """,
+                (session_id,),
+            ).fetchone()
+            if row is None:
+                return None
+            if row.get("revoked_at") is not None:
+                return None
+            row_expires = row.get("expires_at")
+            if row_expires is not None and _parse_updated_at(row_expires) < now:
+                return None
             conn.execute(
-                "UPDATE study_sessions SET last_seen_at = ? WHERE session_id = ?",
-                (now, session_id),
+                """
+                UPDATE study_sessions
+                SET last_seen_at = %s, expires_at = %s
+                WHERE session_id = %s
+                """,
+                (now, expires_at, session_id),
             )
             row = conn.execute(
-                "SELECT * FROM study_sessions WHERE session_id = ?",
+                "SELECT * FROM study_sessions WHERE session_id = %s",
                 (session_id,),
             ).fetchone()
-            return dict(row) if row else None
+        return _serialize_row(row)
+
+    def set_study_session_expires_at(self, session_id: str, expires_at: datetime) -> None:
+        with transaction() as conn:
+            conn.execute(
+                "UPDATE study_sessions SET expires_at = %s WHERE session_id = %s",
+                (expires_at, session_id),
+            )
+
+    def get_marking_session_participant_id(self, marking_session_id: str) -> str | None:
+        with transaction() as conn:
+            row = conn.execute(
+                """
+                SELECT participant_id FROM marking_sessions
+                WHERE marking_session_id = %s
+                """,
+                (marking_session_id,),
+            ).fetchone()
+        if row is None:
+            return None
+        return row.get("participant_id")
 
     def get_study_session(self, session_id: str) -> dict[str, Any] | None:
-        with self.connect() as conn:
+        with transaction() as conn:
             row = conn.execute(
-                "SELECT * FROM study_sessions WHERE session_id = ?",
+                "SELECT * FROM study_sessions WHERE session_id = %s",
                 (session_id,),
             ).fetchone()
-            return dict(row) if row else None
+        return _serialize_row(row)
 
     def create_trial(
         self,
@@ -353,98 +299,146 @@ class StudyStore:
     ) -> dict[str, Any]:
         trial_id = _new_id("trial")
         now = _utc_now()
-        with self.connect() as conn:
+        with transaction() as conn:
+            conn.execute(
+                "SELECT pg_advisory_xact_lock(%s)",
+                (_trial_create_lock_key(participant_id, assessment_id, response_id),),
+            )
+            existing = conn.execute(
+                """
+                SELECT * FROM trials
+                WHERE participant_id = %s AND assessment_id = %s AND response_id = %s
+                """,
+                (participant_id, assessment_id, response_id),
+            ).fetchone()
+            if existing is not None:
+                return _serialize_row(existing)
             conn.execute(
                 """
-                INSERT INTO trials (
-                    trial_id, participant_id, assessment_id, artifact_version,
-                    response_id, candidate_id, response_order, marking_session_id,
-                    status, created_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'open', ?)
+                INSERT INTO marking_sessions (
+                    marking_session_id, participant_id, examiner_id, label, created_at
+                ) VALUES (%s, %s, %s, %s, %s)
+                ON CONFLICT (marking_session_id) DO NOTHING
                 """,
-                (
-                    trial_id,
-                    participant_id,
-                    assessment_id,
-                    artifact_version,
-                    response_id,
-                    candidate_id,
-                    response_order,
-                    marking_session_id,
-                    now,
-                ),
+                (marking_session_id, participant_id, participant_id, "study-trial", now),
             )
-        return self.get_trial(trial_id) or {}
+            conn.execute("SAVEPOINT trial_insert")
+            try:
+                row = conn.execute(
+                    """
+                    INSERT INTO trials (
+                        trial_id, participant_id, assessment_id, artifact_version,
+                        response_id, candidate_id, response_order, marking_session_id,
+                        status, created_at
+                    ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, 'open', %s)
+                    RETURNING *
+                    """,
+                    (
+                        trial_id,
+                        participant_id,
+                        assessment_id,
+                        artifact_version,
+                        response_id,
+                        candidate_id,
+                        response_order,
+                        marking_session_id,
+                        now,
+                    ),
+                ).fetchone()
+            except errors.UniqueViolation:
+                conn.execute("ROLLBACK TO SAVEPOINT trial_insert")
+                row = conn.execute(
+                    """
+                    SELECT * FROM trials
+                    WHERE participant_id = %s AND assessment_id = %s AND response_id = %s
+                       OR marking_session_id = %s
+                    LIMIT 1
+                    """,
+                    (participant_id, assessment_id, response_id, marking_session_id),
+                ).fetchone()
+        return _serialize_row(row) or {}
 
     def get_trial(self, trial_id: str) -> dict[str, Any] | None:
-        with self.connect() as conn:
-            row = conn.execute("SELECT * FROM trials WHERE trial_id = ?", (trial_id,)).fetchone()
-            return dict(row) if row else None
+        with transaction() as conn:
+            row = conn.execute("SELECT * FROM trials WHERE trial_id = %s", (trial_id,)).fetchone()
+        return _serialize_row(row)
 
     def get_open_trial(self, participant_id: str, assessment_id: str) -> dict[str, Any] | None:
-        with self.connect() as conn:
+        with transaction() as conn:
             row = conn.execute(
                 """
                 SELECT * FROM trials
-                WHERE participant_id = ? AND assessment_id = ? AND status = 'open'
+                WHERE participant_id = %s AND assessment_id = %s AND status = 'open'
                 ORDER BY response_order ASC
                 LIMIT 1
                 """,
                 (participant_id, assessment_id),
             ).fetchone()
-            return dict(row) if row else None
+        return _serialize_row(row)
 
     def list_trials_for_question(self, participant_id: str, assessment_id: str) -> list[dict[str, Any]]:
-        with self.connect() as conn:
+        with transaction() as conn:
             rows = conn.execute(
                 """
                 SELECT t.*, s.final_mark, s.submitted_at
                 FROM trials t
                 LEFT JOIN trial_submissions s ON s.trial_id = t.trial_id
-                WHERE t.participant_id = ? AND t.assessment_id = ?
+                WHERE t.participant_id = %s AND t.assessment_id = %s
                 ORDER BY t.response_order ASC
                 """,
                 (participant_id, assessment_id),
             ).fetchall()
-            return [dict(row) for row in rows]
+        return [_serialize_row(dict(row)) for row in rows]  # type: ignore[misc]
 
     def submit_trial(self, trial_id: str, final_mark: int) -> dict[str, Any]:
         now = _utc_now()
-        with self.connect() as conn:
+        with transaction() as conn:
+            locked = conn.execute(
+                "SELECT trial_id, status FROM trials WHERE trial_id = %s FOR UPDATE",
+                (trial_id,),
+            ).fetchone()
+            if locked is None:
+                return {}
             existing = conn.execute(
-                "SELECT final_mark FROM trial_submissions WHERE trial_id = ?",
+                "SELECT final_mark FROM trial_submissions WHERE trial_id = %s",
                 (trial_id,),
             ).fetchone()
             if existing:
                 if int(existing["final_mark"]) == final_mark:
-                    row = conn.execute("SELECT * FROM trials WHERE trial_id = ?", (trial_id,)).fetchone()
-                    return dict(row) if row else {}
+                    row = conn.execute(
+                        "SELECT * FROM trials WHERE trial_id = %s",
+                        (trial_id,),
+                    ).fetchone()
+                    return _serialize_row(row) or {}
                 raise ValueError("Trial already submitted with a different mark")
             conn.execute(
-                "INSERT INTO trial_submissions (trial_id, final_mark, submitted_at) VALUES (?, ?, ?)",
+                "INSERT INTO trial_submissions (trial_id, final_mark, submitted_at) VALUES (%s, %s, %s)",
                 (trial_id, final_mark, now),
             )
             conn.execute(
-                "UPDATE trials SET status = 'submitted' WHERE trial_id = ?",
+                "UPDATE trials SET status = 'submitted' WHERE trial_id = %s",
                 (trial_id,),
             )
-            row = conn.execute("SELECT * FROM trials WHERE trial_id = ?", (trial_id,)).fetchone()
-            return dict(row) if row else {}
+            row = conn.execute(
+                "SELECT * FROM trials WHERE trial_id = %s",
+                (trial_id,),
+            ).fetchone()
+        return _serialize_row(row) or {}
 
     def get_walkthrough_completion(
         self,
         participant_id: str,
         condition: str = "vea",
     ) -> dict[str, Any] | None:
-        with self.connect() as conn:
+        with transaction() as conn:
             row = conn.execute(
                 """
                 SELECT * FROM walkthrough_completions
-                WHERE participant_id = ? AND condition = ?
+                WHERE participant_id = %s AND condition = %s
                 """,
                 (participant_id, condition),
             ).fetchone()
-            return dict(row) if row else None
+        return _serialize_row(row)
 
     def record_walkthrough_completion(
         self,
@@ -455,68 +449,96 @@ class StudyStore:
         condition: str = "vea",
     ) -> dict[str, Any]:
         now = _utc_now()
-        with self.connect() as conn:
+        with transaction() as conn:
             conn.execute(
                 """
                 INSERT INTO walkthrough_completions (
                     participant_id, condition, marking_session_id, final_mark, completed_at
-                ) VALUES (?, ?, ?, ?, ?)
-                ON CONFLICT(participant_id, condition) DO UPDATE SET
-                    marking_session_id=excluded.marking_session_id,
-                    final_mark=excluded.final_mark,
-                    completed_at=excluded.completed_at
+                ) VALUES (%s, %s, %s, %s, %s)
+                ON CONFLICT (participant_id, condition) DO UPDATE SET
+                    marking_session_id = EXCLUDED.marking_session_id,
+                    final_mark = EXCLUDED.final_mark,
+                    completed_at = EXCLUDED.completed_at
                 """,
                 (participant_id, condition, marking_session_id, final_mark, now),
             )
             row = conn.execute(
                 """
                 SELECT * FROM walkthrough_completions
-                WHERE participant_id = ? AND condition = ?
+                WHERE participant_id = %s AND condition = %s
                 """,
                 (participant_id, condition),
             ).fetchone()
-            return dict(row) if row else {}
+        return _serialize_row(row) or {}
 
     def get_submission(self, trial_id: str) -> dict[str, Any] | None:
-        with self.connect() as conn:
+        with transaction() as conn:
             row = conn.execute(
-                "SELECT * FROM trial_submissions WHERE trial_id = ?",
+                "SELECT * FROM trial_submissions WHERE trial_id = %s",
                 (trial_id,),
             ).fetchone()
-            return dict(row) if row else None
+        return _serialize_row(row)
+
+    def final_mark_for_marking_session(self, marking_session_id: str) -> tuple[int | None, str | None]:
+        with transaction() as conn:
+            row = conn.execute(
+                """
+                SELECT s.final_mark, s.submitted_at
+                FROM trial_submissions s
+                JOIN trials t ON t.trial_id = s.trial_id
+                WHERE t.marking_session_id = %s
+                """,
+                (marking_session_id,),
+            ).fetchone()
+        if row is None:
+            return None, None
+        submitted_at = _iso(row["submitted_at"])
+        return int(row["final_mark"]), str(submitted_at) if submitted_at else None
 
     def get_interface_labels(self, participant_id: str) -> dict[str, str] | None:
-        import json
-
-        with self.connect() as conn:
+        with transaction() as conn:
             row = conn.execute(
-                "SELECT interface_labels FROM participants WHERE participant_id = ?",
+                "SELECT interface_labels FROM participants WHERE participant_id = %s",
                 (participant_id,),
             ).fetchone()
         if not row or not row["interface_labels"]:
             return None
-        loaded = json.loads(row["interface_labels"])
+        loaded = row["interface_labels"]
+        if isinstance(loaded, str):
+            loaded = json.loads(loaded)
         if not isinstance(loaded, dict) or not loaded.get("A") or not loaded.get("B"):
             return None
         return {"A": str(loaded["A"]), "B": str(loaded["B"])}
 
     def set_interface_labels_if_empty(self, participant_id: str, labels: dict[str, str]) -> dict[str, str]:
-        import json
-
         existing = self.get_interface_labels(participant_id)
         if existing:
             return existing
-        payload = json.dumps({"A": labels["A"], "B": labels["B"]})
-        with self.connect() as conn:
+        payload = {"A": labels["A"], "B": labels["B"]}
+        with transaction() as conn:
             conn.execute(
                 """
                 UPDATE participants
-                SET interface_labels = ?
-                WHERE participant_id = ? AND interface_labels IS NULL
+                SET interface_labels = %s
+                WHERE participant_id = %s AND interface_labels IS NULL
                 """,
-                (payload, participant_id),
+                (Json(payload), participant_id),
             )
         return self.get_interface_labels(participant_id) or {"A": labels["A"], "B": labels["B"]}
+
+    def _questionnaire_row_to_item(self, row: dict[str, Any]) -> dict[str, Any]:
+        item = _serialize_row(row) or {}
+        answers = item.pop("answers_json", None)
+        context = item.pop("context_json", None)
+        if isinstance(answers, str):
+            answers = json.loads(answers or "{}")
+        item["answers"] = answers or {}
+        if isinstance(context, str):
+            context = json.loads(context or "null")
+        item["context"] = context
+        if item.get("updated_at") is not None:
+            item["updated_at"] = _canonical_updated_at(item["updated_at"])
+        return item
 
     def get_questionnaire_response(
         self,
@@ -524,22 +546,17 @@ class StudyStore:
         questionnaire_key: str,
         scope: str,
     ) -> dict[str, Any] | None:
-        import json
-
-        with self.connect() as conn:
+        with transaction() as conn:
             row = conn.execute(
                 """
                 SELECT * FROM questionnaire_responses
-                WHERE participant_id = ? AND questionnaire_key = ? AND scope = ?
+                WHERE participant_id = %s AND questionnaire_key = %s AND scope = %s
                 """,
                 (participant_id, questionnaire_key, scope),
             ).fetchone()
         if not row:
             return None
-        item = dict(row)
-        item["answers"] = json.loads(item.pop("answers_json") or "{}")
-        item["context"] = json.loads(item.pop("context_json") or "null")
-        return item
+        return self._questionnaire_row_to_item(dict(row))
 
     def list_questionnaire_responses(
         self,
@@ -547,28 +564,20 @@ class StudyStore:
         *,
         submitted_only: bool = False,
     ) -> list[dict[str, Any]]:
-        import json
-
         query = "SELECT * FROM questionnaire_responses"
         params: list[Any] = []
         clauses: list[str] = []
         if participant_id:
-            clauses.append("participant_id = ?")
+            clauses.append("participant_id = %s")
             params.append(participant_id)
         if submitted_only:
             clauses.append("status = 'submitted'")
         if clauses:
             query += " WHERE " + " AND ".join(clauses)
         query += " ORDER BY participant_id, scope, questionnaire_key"
-        with self.connect() as conn:
+        with transaction() as conn:
             rows = conn.execute(query, params).fetchall()
-        items = []
-        for row in rows:
-            item = dict(row)
-            item["answers"] = json.loads(item.pop("answers_json") or "{}")
-            item["context"] = json.loads(item.pop("context_json") or "null")
-            items.append(item)
-        return items
+        return [self._questionnaire_row_to_item(dict(row)) for row in rows]
 
     def save_questionnaire_response(
         self,
@@ -582,28 +591,36 @@ class StudyStore:
         status: str,
         expected_updated_at: str | None,
     ) -> dict[str, Any]:
-        import json
-
-        now = _utc_now()
-        answers_json = json.dumps(answers, sort_keys=True)
-        context_json = json.dumps(context) if context is not None else None
-        with self.connect() as conn:
+        answers_json = Json(answers)
+        context_json = Json(context) if context is not None else None
+        with transaction() as conn:
             current = conn.execute(
                 """
                 SELECT status, updated_at, answers_json, started_at
                 FROM questionnaire_responses
-                WHERE participant_id = ? AND questionnaire_key = ? AND scope = ?
+                WHERE participant_id = %s AND questionnaire_key = %s AND scope = %s
+                FOR UPDATE
                 """,
                 (participant_id, questionnaire_key, scope),
             ).fetchone()
+            current_answers = None
+            if current:
+                raw_answers = current["answers_json"]
+                if isinstance(raw_answers, str):
+                    current_answers = raw_answers
+                else:
+                    current_answers = json.dumps(raw_answers, sort_keys=True)
+            new_answers = json.dumps(answers, sort_keys=True)
             if current and current["status"] == "submitted":
-                if status != "submitted" or current["answers_json"] != answers_json:
+                if status != "submitted" or current_answers != new_answers:
                     raise ValueError("Questionnaire already submitted")
                 return self.get_questionnaire_response(participant_id, questionnaire_key, scope) or {}
-            if current and expected_updated_at and current["updated_at"] != expected_updated_at:
-                raise ValueError("Questionnaire was updated elsewhere")
+            if current and expected_updated_at:
+                if not _updated_at_matches(current["updated_at"], expected_updated_at):
+                    raise ValueError("Questionnaire was updated elsewhere")
             if current and expected_updated_at is None:
                 raise ValueError("Questionnaire was updated elsewhere")
+            now = _monotonic_updated_at(current["updated_at"] if current else None)
             submitted_at = now if status == "submitted" else None
             if current is None:
                 conn.execute(
@@ -611,7 +628,7 @@ class StudyStore:
                     INSERT INTO questionnaire_responses (
                         participant_id, questionnaire_key, scope, version, answers_json,
                         context_json, status, started_at, updated_at, submitted_at
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
                     """,
                     (
                         participant_id,
@@ -627,12 +644,13 @@ class StudyStore:
                     ),
                 )
             else:
-                conn.execute(
+                updated = conn.execute(
                     """
                     UPDATE questionnaire_responses
-                    SET version = ?, answers_json = ?, context_json = ?, status = ?,
-                        updated_at = ?, submitted_at = COALESCE(?, submitted_at)
-                    WHERE participant_id = ? AND questionnaire_key = ? AND scope = ?
+                    SET version = %s, answers_json = %s, context_json = %s, status = %s,
+                        updated_at = %s, submitted_at = COALESCE(%s, submitted_at)
+                    WHERE participant_id = %s AND questionnaire_key = %s AND scope = %s
+                      AND updated_at = %s
                     """,
                     (
                         version,
@@ -644,17 +662,20 @@ class StudyStore:
                         participant_id,
                         questionnaire_key,
                         scope,
+                        current["updated_at"],
                     ),
                 )
+                if updated.rowcount == 0:
+                    raise ValueError("Questionnaire was updated elsewhere")
         return self.get_questionnaire_response(participant_id, questionnaire_key, scope) or {}
 
     def get_trial_by_marking_session(self, marking_session_id: str) -> dict[str, Any] | None:
-        with self.connect() as conn:
+        with transaction() as conn:
             row = conn.execute(
-                "SELECT * FROM trials WHERE marking_session_id = ?",
+                "SELECT * FROM trials WHERE marking_session_id = %s",
                 (marking_session_id,),
             ).fetchone()
-            return dict(row) if row else None
+        return _serialize_row(row)
 
     @staticmethod
     def generate_token() -> str:

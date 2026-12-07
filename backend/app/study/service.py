@@ -14,7 +14,9 @@ from app.study.config import (
     load_participants_config,
     load_study_config,
     subject_assessment_order,
+    token_by_participant_id,
 )
+from app.study.security import study_mode_enabled
 from app.study.instruments import (
     FORM_VERSION,
     POST_CONDITION_KEYS,
@@ -63,7 +65,7 @@ class StudyService:
     def restore_session(self, session_id: str) -> dict[str, Any]:
         session = self.store.touch_study_session(session_id)
         if session is None:
-            raise KeyError(session_id)
+            raise KeyError("invalid_or_expired_session")
         participant = self.store.get_participant(session["participant_id"])
         if participant is None:
             raise KeyError(session["participant_id"])
@@ -337,6 +339,9 @@ class StudyService:
         if participant is not None:
             return participant
 
+        if study_mode_enabled():
+            raise ValueError("Invalid study token")
+
         match = find_participant_by_token(cleaned, self.project_root)
         if match is None:
             raise ValueError("Invalid study token")
@@ -466,13 +471,16 @@ class StudyService:
     def import_participants_file(self, study_id: str) -> dict[str, Any]:
         payload = load_participants_config(study_id, self.project_root)
         results: list[dict[str, Any]] = []
+        tokens_map = token_by_participant_id(study_id, self.project_root)
         for entry in payload.get("participants", []):
             participant_id = entry.get("participant_id")
-            token = entry.get("token")
+            token = entry.get("token") or tokens_map.get(str(participant_id))
             condition = entry.get("condition")
             subject = entry.get("subject")
             if not all([participant_id, token, subject]):
-                raise ValueError(f"Invalid participant entry: {entry}")
+                raise ValueError(
+                    f"Invalid participant entry (need participant_id, subject, token in tokens file): {entry}"
+                )
             if not condition and not entry.get("condition_order"):
                 raise ValueError(f"Invalid participant entry: {entry}")
             result = self._provision_from_entry(study_id, entry, str(token))
@@ -855,7 +863,11 @@ class StudyService:
         if config is None:
             raise PermissionError("Walkthrough is not available for this participant")
         label = "walkthrough" if condition == WALKTHROUGH_CONDITION_VEA else f"walkthrough-{condition}"
-        session = self.judgement_store.create_session(participant_id, label=label)
+        session = self.judgement_store.create_session(
+            participant_id,
+            label=label,
+            participant_id=participant_id,
+        )
         artifact_version = self._artifact_version(participant_id, config["assessment_id"])
         metadata = self._question_metadata(config["assessment_id"], artifact_version)
         from app.views import candidate_detail_view

@@ -4,7 +4,6 @@
   "participants": [
     {
       "participant_id": "BIO-001",
-      "token": "bio-001a",
       "subject": "biology",
       "condition_order": ["vea", "baseline"],
       "questions": {
@@ -24,7 +23,6 @@
     },
     {
       "participant_id": "BIO-002",
-      "token": "bio-002a",
       "subject": "biology",
       "condition_order": ["baseline", "vea"],
       "questions": {
@@ -44,7 +42,6 @@
     },
     {
       "participant_id": "BIO-003",
-      "token": "bio-003a",
       "subject": "biology",
       "condition_order": ["baseline", "vea"],
       "questions": {
@@ -64,7 +61,6 @@
     },
     {
       "participant_id": "BIO-004",
-      "token": "bio-004a",
       "subject": "biology",
       "condition_order": ["baseline", "vea"],
       "questions": {
@@ -84,7 +80,6 @@
     },
     {
       "participant_id": "BIO-005",
-      "token": "bio-005a",
       "subject": "biology",
       "condition_order": ["baseline", "vea"],
       "questions": {

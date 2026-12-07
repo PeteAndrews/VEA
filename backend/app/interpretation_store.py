@@ -2,24 +2,15 @@
 
 from __future__ import annotations
 
-import json
-import os
-import threading
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable
 
+from psycopg.types.json import Json
+
+from app.db import transaction
+
 SCHEMA_VERSION = 2
-_FILE_LOCKS: dict[str, threading.Lock] = {}
-
-
-def _file_lock(path: Path) -> threading.Lock:
-    key = str(path.resolve())
-    lock = _FILE_LOCKS.get(key)
-    if lock is None:
-        lock = threading.Lock()
-        _FILE_LOCKS[key] = lock
-    return lock
 
 
 def _utc_now() -> str:
@@ -27,32 +18,44 @@ def _utc_now() -> str:
 
 
 class AIInterpretationStore:
-    def __init__(self, base_dir: Path) -> None:
-        self.base_dir = base_dir
-
-    def _path(self, marking_session_id: str, response_id: str) -> Path:
-        return self.base_dir / marking_session_id / f"{response_id}.json"
+    def __init__(self, base_dir: Path | None = None) -> None:
+        del base_dir
 
     def load(self, marking_session_id: str, response_id: str) -> dict[str, Any]:
-        path = self._path(marking_session_id, response_id)
-        if not path.is_file():
+        with transaction() as conn:
+            row = conn.execute(
+                """
+                SELECT payload FROM ai_interpretations
+                WHERE marking_session_id = %s AND response_id = %s
+                """,
+                (marking_session_id, response_id),
+            ).fetchone()
+        if row is None:
             return self._empty_payload(marking_session_id, response_id)
-        with path.open(encoding="utf-8") as handle:
-            payload = json.load(handle)
+        payload = dict(row["payload"])
         payload.setdefault("interpretations", [])
         payload.setdefault("level_interpretations", [])
         return payload
 
     def save(self, payload: dict[str, Any]) -> None:
-        path = self._path(payload["marking_session_id"], payload["response_id"])
-        path.parent.mkdir(parents=True, exist_ok=True)
+        marking_session_id = payload["marking_session_id"]
+        response_id = payload["response_id"]
         payload["schema_version"] = SCHEMA_VERSION
         payload["updated_at"] = _utc_now()
-        tmp_path = path.with_suffix(path.suffix + ".tmp")
-        with tmp_path.open("w", encoding="utf-8") as handle:
-            json.dump(payload, handle, indent=2)
-            handle.write("\n")
-        os.replace(tmp_path, path)
+        now = datetime.now(timezone.utc)
+        with transaction() as conn:
+            conn.execute(
+                """
+                INSERT INTO ai_interpretations (
+                    marking_session_id, response_id, payload, version, updated_at
+                ) VALUES (%s, %s, %s, 1, %s)
+                ON CONFLICT (marking_session_id, response_id) DO UPDATE SET
+                    payload = EXCLUDED.payload,
+                    version = ai_interpretations.version + 1,
+                    updated_at = EXCLUDED.updated_at
+                """,
+                (marking_session_id, response_id, Json(payload), now),
+            )
 
     def update(
         self,
@@ -60,13 +63,43 @@ class AIInterpretationStore:
         response_id: str,
         mutator: Callable[[dict[str, Any]], Any],
     ) -> Any:
-        """Reload, mutate, and save under a per-file lock so checks cannot overwrite each other."""
-        path = self._path(marking_session_id, response_id)
-        with _file_lock(path):
-            payload = self.load(marking_session_id, response_id)
+        now = datetime.now(timezone.utc)
+        empty = self._empty_payload(marking_session_id, response_id)
+        with transaction() as conn:
+            conn.execute(
+                """
+                INSERT INTO ai_interpretations (
+                    marking_session_id, response_id, payload, version, updated_at
+                ) VALUES (%s, %s, %s, 1, %s)
+                ON CONFLICT (marking_session_id, response_id) DO NOTHING
+                """,
+                (marking_session_id, response_id, Json(empty), now),
+            )
+            row = conn.execute(
+                """
+                SELECT payload, version FROM ai_interpretations
+                WHERE marking_session_id = %s AND response_id = %s
+                FOR UPDATE
+                """,
+                (marking_session_id, response_id),
+            ).fetchone()
+            if row is None:
+                raise KeyError(marking_session_id)
+            payload = dict(row["payload"])
+            payload.setdefault("interpretations", [])
+            payload.setdefault("level_interpretations", [])
             result = mutator(payload)
-            self.save(payload)
-            return result
+            payload["schema_version"] = SCHEMA_VERSION
+            payload["updated_at"] = _utc_now()
+            conn.execute(
+                """
+                UPDATE ai_interpretations
+                SET payload = %s, version = %s, updated_at = %s
+                WHERE marking_session_id = %s AND response_id = %s
+                """,
+                (Json(payload), int(row["version"]) + 1, now, marking_session_id, response_id),
+            )
+        return result
 
     def _empty_payload(self, marking_session_id: str, response_id: str) -> dict[str, Any]:
         return {

@@ -70,6 +70,11 @@ def build_parser() -> argparse.ArgumentParser:
     import_participants = sub.add_parser("import-participants")
     import_participants.add_argument("--study-id", required=True)
 
+    issue_tokens = sub.add_parser("issue-study-tokens")
+    issue_tokens.add_argument("--study-id", required=True)
+
+    sub.add_parser("db-migrate")
+
     sub.add_parser("summary")
 
     node = sub.add_parser("node")
@@ -172,6 +177,14 @@ def main(argv: list[str] | None = None) -> int:
                 _print(retrieval.response_context(args.response_segment_id, top_k=args.top_k, scope=args.scope))
             return 0
 
+        if args.command == "db-migrate":
+            from app.classifier import load_env_file
+            from app.db import run_migrations
+
+            load_env_file()
+            _print(run_migrations())
+            return 0
+
         if args.command == "ingest-assessment":
             from app.assessment_ingestion import ingest_all, ingest_assessment
 
@@ -201,9 +214,42 @@ def main(argv: list[str] | None = None) -> int:
             return 0
 
         if args.command == "import-participants":
+            from app.classifier import load_env_file
             from app.dependencies import study_service
 
+            load_env_file()
             _print(study_service().import_participants_file(args.study_id))
+            return 0
+
+        if args.command == "issue-study-tokens":
+            import json
+            from app.study.config import load_participants_config, tokens_path
+            from app.study.store import StudyStore
+            from app.paths import PROJECT_ROOT
+
+            study_id = args.study_id
+            assignments = load_participants_config(study_id, PROJECT_ROOT)
+            tokens_payload = {
+                "schema_version": "1.0",
+                "study_id": study_id,
+                "participants": [
+                    {
+                        "participant_id": entry["participant_id"],
+                        "token": StudyStore.generate_token(),
+                    }
+                    for entry in assignments.get("participants", [])
+                    if entry.get("participant_id")
+                ],
+            }
+            out_path = tokens_path(study_id, PROJECT_ROOT)
+            out_path.write_text(json.dumps(tokens_payload, indent=2) + "\n", encoding="utf-8")
+            _print(
+                {
+                    "written": str(out_path),
+                    "participant_count": len(tokens_payload["participants"]),
+                    "next_step": f"python -m app.cli import-participants --study-id {study_id}",
+                }
+            )
             return 0
 
         if args.command == "prepare":

@@ -1,10 +1,10 @@
 """Env-gated capture of AI outputs the marking UI renders.
 
-Enable with VEA_RECORD_INTERACTIONS=1. Files land in VEA_RECORD_INTERACTIONS_DIR
-(default: data/recordings) as recording_001.json, recording_002.json, and so on.
-One walkthrough step may produce several files; numbering is call order only.
+Enable with VEA_RECORD_INTERACTIONS=1. Events are appended to PostgreSQL
+`interaction_events` (vea_app may insert and select only). Nothing is written
+under data/recordings at runtime.
 
-Each file keeps the request plus the fields the frontend displays: intervention
+Each event keeps the request plus the fields the frontend displays: intervention
 type and message, nuance items, suggested evidence, level-review summary, and
 new chat messages with citations. Graph context, prior history, and tool traces
 are left out.
@@ -12,20 +12,21 @@ are left out.
 
 from __future__ import annotations
 
-import json
 import logging
 import os
 import re
-import threading
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
+
+from psycopg.types.json import Json
+
+from app.db import transaction
 
 logger = logging.getLogger(__name__)
 
 _TRUTHY = frozenset({"1", "true", "yes", "on"})
 _RECORDING_NAME = re.compile(r"^recording_(\d+)\.json$")
-_write_lock = threading.Lock()
 
 
 def recording_enabled() -> bool:
@@ -207,30 +208,39 @@ def record_interaction(
     response: dict[str, Any],
     context: dict[str, Any],
     new_message_ids: list[str] | None = None,
-) -> Path | None:
-    """Write the next recording_NNN.json. Returns None when recording is off or the write fails."""
+) -> int | None:
+    """Append a slim interaction event. Returns None when recording is off or the write fails."""
     if not recording_enabled():
         return None
     try:
         stored = playback_response(kind, response, new_message_ids)
-        out_dir = _recordings_dir()
-        out_dir.mkdir(parents=True, exist_ok=True)
-        with _write_lock:
-            number = _next_number(out_dir)
-            artifact: dict[str, Any] = {
-                "recording": number,
-                "kind": kind,
-                "endpoint": endpoint,
-                "recorded_at": datetime.now(timezone.utc).isoformat(),
-                "context": context,
-                "request": request,
-                "response": stored,
-            }
-            path = out_dir / f"recording_{number:03d}.json"
-            with path.open("w", encoding="utf-8") as handle:
-                json.dump(artifact, handle, indent=2, ensure_ascii=False)
-                handle.write("\n")
-        return path
+        artifact: dict[str, Any] = {
+            "kind": kind,
+            "endpoint": endpoint,
+            "recorded_at": datetime.now(timezone.utc).isoformat(),
+            "context": context,
+            "request": request,
+            "response": stored,
+        }
+        now = datetime.now(timezone.utc)
+        with transaction() as conn:
+            row = conn.execute(
+                """
+                INSERT INTO interaction_events (
+                    created_at, marking_session_id, participant_id, kind, endpoint, payload
+                ) VALUES (%s, %s, %s, %s, %s, %s)
+                RETURNING id
+                """,
+                (
+                    now,
+                    context.get("marking_session_id"),
+                    context.get("participant_id"),
+                    kind,
+                    endpoint,
+                    Json(artifact),
+                ),
+            ).fetchone()
+        return int(row["id"]) if row else None
     except Exception:
-        logger.warning("failed to save interaction recording", exc_info=True)
+        logger.warning("failed to save interaction event", exc_info=True)
         return None

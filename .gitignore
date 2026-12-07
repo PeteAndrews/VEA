@@ -46,9 +46,17 @@ backend/.env
 # Cursor local plans (optional)
 .cursor/
 
+# Stage 5A upload bundle (generate with pack_stage5a_bundle.ps1)
+backend/scripts/azure/stage5a-bundle.tar.gz
+backend/scripts/azure/stage5b-bundle.tar.gz
+
 # Local test suite (not published)
 backend/tests/
 tests/
+
+# Study login tokens (assignments stay in *-participants.json)
+backend/config/studies/*-tokens.json
+!backend/config/studies/*-tokens.example.json
 
 # Local marking sessions (sample ms-3f9994a8 remains tracked for fixtures)
 backend/data/judgements/ms-*/

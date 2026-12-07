@@ -4,13 +4,23 @@ from __future__ import annotations
 
 import os
 
+import time
+
 from fastapi import APIRouter, HTTPException, Request, Response
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from app.dependencies import (
     STUDY_SESSION_COOKIE,
     require_study_session,
     study_service,
+)
+from app.study.security import (
+    clear_login_failures,
+    client_key_for_request,
+    login_delay_seconds,
+    min_study_token_length,
+    record_failed_login,
+    study_session_cookie_max_age,
 )
 
 router = APIRouter(prefix="/study", tags=["study"])
@@ -18,6 +28,15 @@ router = APIRouter(prefix="/study", tags=["study"])
 
 class StudySessionRequest(BaseModel):
     token: str = Field(min_length=8)
+
+    @field_validator("token")
+    @classmethod
+    def validate_token_length(cls, value: str) -> str:
+        cleaned = value.strip()
+        minimum = min_study_token_length()
+        if len(cleaned) < minimum:
+            raise ValueError(f"Token must be at least {minimum} characters")
+        return cleaned
 
 
 class SubmitFinalMarkRequest(BaseModel):
@@ -35,11 +54,20 @@ class QuestionnaireWriteRequest(BaseModel):
 
 
 @router.post("/session")
-def create_study_session(body: StudySessionRequest, response: Response) -> dict:
+def create_study_session(body: StudySessionRequest, request: Request, response: Response) -> dict:
+    client_key = client_key_for_request(
+        host=request.client.host if request.client else None,
+        client=request.headers.get("x-forwarded-for"),
+    )
+    delay = login_delay_seconds(client_key)
+    if delay:
+        time.sleep(delay)
     try:
         payload = study_service().authenticate_token(body.token)
     except ValueError as exc:
+        record_failed_login(client_key)
         raise HTTPException(status_code=401, detail=str(exc)) from None
+    clear_login_failures(client_key)
     cross_site = os.getenv("VEA_CROSS_SITE_COOKIES", "0") == "1"
 
     response.set_cookie(
@@ -48,7 +76,7 @@ def create_study_session(body: StudySessionRequest, response: Response) -> dict:
         httponly=True,
         secure=cross_site,
         samesite="none" if cross_site else "lax",
-        max_age=60 * 60 * 24 * 30,
+        max_age=study_session_cookie_max_age(),
     )
     return payload
 

@@ -1,13 +1,15 @@
 from __future__ import annotations
 
-import json
-import os
-import threading
 import uuid
 from abc import ABC, abstractmethod
+from collections.abc import Callable
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
+
+from psycopg.types.json import Json
+
+from app.db import transaction
 
 import httpx
 
@@ -24,16 +26,6 @@ DEFAULT_PROMPTS_DIR = PROMPTS_DIR
 DEFAULT_LLM_PROVIDER = "openai"
 DEFAULT_LLM_MODEL = "gpt-4.1-mini"
 OPENAI_RESPONSES_URL = "https://api.openai.com/v1/responses"
-_FILE_LOCKS: dict[str, threading.Lock] = {}
-
-
-def _conversation_file_lock(path: Path) -> threading.Lock:
-    key = str(path.resolve())
-    lock = _FILE_LOCKS.get(key)
-    if lock is None:
-        lock = threading.Lock()
-        _FILE_LOCKS[key] = lock
-    return lock
 
 
 def _utc_now() -> str:
@@ -74,52 +66,97 @@ class PromptLoader:
         return self.load("level_conversation.txt")
 
 
-class ConversationStore:
-    def __init__(self, base_dir: Path) -> None:
-        self.base_dir = base_dir
+def _empty_conversation(marking_session_id: str, response_id: str) -> dict[str, Any]:
+    now = _utc_now()
+    return {
+        "schema_version": 1,
+        "conversation_id": _new_id("conv"),
+        "marking_session_id": marking_session_id,
+        "response_id": response_id,
+        "active_context_id": None,
+        "contexts": [],
+        "messages": [],
+        "created_at": now,
+        "updated_at": now,
+    }
 
-    def _path(self, marking_session_id: str, response_id: str) -> Path:
-        return self.base_dir / marking_session_id / f"{response_id}.json"
+
+class ConversationStore:
+    def __init__(self, base_dir: Path | None = None) -> None:
+        del base_dir
 
     def load(self, marking_session_id: str, response_id: str) -> dict[str, Any]:
-        path = self._path(marking_session_id, response_id)
-        if not path.is_file():
-            return {
-                "schema_version": 1,
-                "conversation_id": _new_id("conv"),
-                "marking_session_id": marking_session_id,
-                "response_id": response_id,
-                "active_context_id": None,
-                "contexts": [],
-                "messages": [],
-                "created_at": _utc_now(),
-                "updated_at": _utc_now(),
-            }
-        with path.open(encoding="utf-8") as handle:
-            return json.load(handle)
+        with transaction() as conn:
+            row = conn.execute(
+                """
+                SELECT payload FROM conversations
+                WHERE marking_session_id = %s AND response_id = %s
+                """,
+                (marking_session_id, response_id),
+            ).fetchone()
+        if row is None:
+            return _empty_conversation(marking_session_id, response_id)
+        return dict(row["payload"])
 
     def save(self, payload: dict[str, Any]) -> None:
-        path = self._path(payload["marking_session_id"], payload["response_id"])
-        path.parent.mkdir(parents=True, exist_ok=True)
+        marking_session_id = payload["marking_session_id"]
+        response_id = payload["response_id"]
         payload["updated_at"] = _utc_now()
-        tmp_path = path.with_suffix(path.suffix + ".tmp")
-        with tmp_path.open("w", encoding="utf-8") as handle:
-            json.dump(payload, handle, indent=2)
-            handle.write("\n")
-        os.replace(tmp_path, path)
+        now = datetime.now(timezone.utc)
+        with transaction() as conn:
+            conn.execute(
+                """
+                INSERT INTO conversations (
+                    marking_session_id, response_id, payload, version, updated_at
+                ) VALUES (%s, %s, %s, 1, %s)
+                ON CONFLICT (marking_session_id, response_id) DO UPDATE SET
+                    payload = EXCLUDED.payload,
+                    version = conversations.version + 1,
+                    updated_at = EXCLUDED.updated_at
+                """,
+                (marking_session_id, response_id, Json(payload), now),
+            )
 
     def merge_and_save(
         self,
         marking_session_id: str,
         response_id: str,
-        mutator: Any,
+        mutator: Callable[[dict[str, Any]], Any],
     ) -> dict[str, Any]:
-        path = self._path(marking_session_id, response_id)
-        with _conversation_file_lock(path):
-            payload = self.load(marking_session_id, response_id)
+        now = datetime.now(timezone.utc)
+        empty = _empty_conversation(marking_session_id, response_id)
+        with transaction() as conn:
+            conn.execute(
+                """
+                INSERT INTO conversations (
+                    marking_session_id, response_id, payload, version, updated_at
+                ) VALUES (%s, %s, %s, 1, %s)
+                ON CONFLICT (marking_session_id, response_id) DO NOTHING
+                """,
+                (marking_session_id, response_id, Json(empty), now),
+            )
+            row = conn.execute(
+                """
+                SELECT payload, version FROM conversations
+                WHERE marking_session_id = %s AND response_id = %s
+                FOR UPDATE
+                """,
+                (marking_session_id, response_id),
+            ).fetchone()
+            if row is None:
+                raise KeyError(marking_session_id)
+            payload = dict(row["payload"])
             mutator(payload)
-            self.save(payload)
-            return payload
+            payload["updated_at"] = _utc_now()
+            conn.execute(
+                """
+                UPDATE conversations
+                SET payload = %s, version = %s, updated_at = %s
+                WHERE marking_session_id = %s AND response_id = %s
+                """,
+                (Json(payload), int(row["version"]) + 1, now, marking_session_id, response_id),
+            )
+        return payload
 
 
 def _find_coding(state: dict[str, Any], coding_id: str) -> tuple[dict[str, Any], dict[str, Any]]:
@@ -922,13 +959,14 @@ def activate_conversation_context(
     context_id: str,
     assessment_id: str | None = None,
 ) -> dict[str, Any]:
-    payload = conversation_store.load(marking_session_id, response_id)
-    if assessment_id:
-        payload["assessment_id"] = assessment_id
-    if not any(context["context_id"] == context_id for context in payload.get("contexts", [])):
-        raise KeyError(f"Context not found: {context_id}")
-    payload["active_context_id"] = context_id
-    conversation_store.save(payload)
+    def mutate(payload: dict[str, Any]) -> None:
+        if assessment_id:
+            payload["assessment_id"] = assessment_id
+        if not any(context["context_id"] == context_id for context in payload.get("contexts", [])):
+            raise KeyError(f"Context not found: {context_id}")
+        payload["active_context_id"] = context_id
+
+    payload = conversation_store.merge_and_save(marking_session_id, response_id, mutate)
     return public_conversation(payload)
 
 
@@ -945,24 +983,25 @@ def open_general_conversation_context(
 ) -> dict[str, Any]:
     from app.assistant import build_session_context
 
-    payload = conversation_store.load(
-        judgement_state["marking_session_id"],
-        record["response_id"],
-    )
-    payload["assessment_id"] = assessment_id
-    active_context = build_session_context(
-        graph_service=graph_service,
-        record=record,
-        judgement_state=judgement_state,
-        assessment_id=assessment_id,
-        data_dir=data_dir,
-        source="general",
-        stage=stage,
-        stage_source=stage_source,
-    )
-    payload.setdefault("contexts", []).append(active_context)
-    payload["active_context_id"] = active_context["context_id"]
-    conversation_store.save(payload)
+    marking_session_id = judgement_state["marking_session_id"]
+    response_id = record["response_id"]
+
+    def mutate(payload: dict[str, Any]) -> None:
+        payload["assessment_id"] = assessment_id
+        active_context = build_session_context(
+            graph_service=graph_service,
+            record=record,
+            judgement_state=judgement_state,
+            assessment_id=assessment_id,
+            data_dir=data_dir,
+            source="general",
+            stage=stage,
+            stage_source=stage_source,
+        )
+        payload.setdefault("contexts", []).append(active_context)
+        payload["active_context_id"] = active_context["context_id"]
+
+    payload = conversation_store.merge_and_save(marking_session_id, response_id, mutate)
     return public_conversation(payload)
 
 
@@ -974,23 +1013,21 @@ def delete_conversation_context(
     context_id: str,
     assessment_id: str | None = None,
 ) -> dict[str, Any]:
-    payload = conversation_store.load(marking_session_id, response_id)
-    if assessment_id:
-        payload["assessment_id"] = assessment_id
-    contexts = payload.get("contexts", [])
-    if not any(context["context_id"] == context_id for context in contexts):
-        raise KeyError(f"Context not found: {context_id}")
+    def mutate(payload: dict[str, Any]) -> None:
+        if assessment_id:
+            payload["assessment_id"] = assessment_id
+        contexts = payload.get("contexts", [])
+        if not any(context["context_id"] == context_id for context in contexts):
+            raise KeyError(f"Context not found: {context_id}")
+        payload["contexts"] = [context for context in contexts if context["context_id"] != context_id]
+        payload["messages"] = [
+            message
+            for message in payload.get("messages", [])
+            if message.get("context_id") != context_id
+        ]
+        if payload.get("active_context_id") == context_id:
+            remaining = payload["contexts"]
+            payload["active_context_id"] = remaining[-1]["context_id"] if remaining else None
 
-    payload["contexts"] = [context for context in contexts if context["context_id"] != context_id]
-    payload["messages"] = [
-        message
-        for message in payload.get("messages", [])
-        if message.get("context_id") != context_id
-    ]
-
-    if payload.get("active_context_id") == context_id:
-        remaining = payload["contexts"]
-        payload["active_context_id"] = remaining[-1]["context_id"] if remaining else None
-
-    conversation_store.save(payload)
+    payload = conversation_store.merge_and_save(marking_session_id, response_id, mutate)
     return public_conversation(payload)

@@ -2,12 +2,14 @@ from __future__ import annotations
 
 import logging
 import os
+from contextlib import asynccontextmanager
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, model_validator
 
 from app.classifier import EvidenceRelationClassifier, JevEvidenceRelationClassifier
@@ -95,9 +97,22 @@ if not _app_log.handlers:
     _handler.setFormatter(logging.Formatter("%(levelname)s %(name)s: %(message)s"))
     _app_log.addHandler(_handler)
 
+from app.dependencies import reject_if_study_mode, require_marking_access
 from app.routes.study import router as study_router
 
-app = FastAPI(title="VEA Graph API")
+
+@asynccontextmanager
+async def _lifespan(_app: FastAPI):
+    from app.classifier import load_env_file
+    from app.db import check_schema, close_pool
+
+    load_env_file()
+    check_schema()
+    yield
+    close_pool()
+
+
+app = FastAPI(title="VEA Graph API", lifespan=_lifespan)
 app.include_router(study_router)
 app.add_middleware(
     CORSMiddleware,
@@ -106,6 +121,8 @@ app.add_middleware(
         "http://127.0.0.1:3000",
         "http://localhost:5173",
         "http://127.0.0.1:5173",
+        "http://localhost:5174",
+        "http://127.0.0.1:5174",
         "https://agreeable-mushroom-090b69d03.5.azurestaticapps.net",
     ],
     allow_methods=["*"],
@@ -188,7 +205,8 @@ def _not_found(node_id: str) -> HTTPException:
     return HTTPException(status_code=404, detail=f"Node not found: {node_id}")
 
 
-def _require_session(marking_session_id: str) -> dict:
+def _require_session(request: Request, marking_session_id: str) -> dict:
+    require_marking_access(request, marking_session_id)
     try:
         return _judgement_store().get_session(marking_session_id)
     except KeyError:
@@ -198,12 +216,21 @@ def _require_session(marking_session_id: str) -> dict:
         ) from None
 
 
+def _examiner_id(request: Request, marking_session_id: str) -> str:
+    session = _require_session(request, marking_session_id)
+    from app.dependencies import study_store
+
+    owner = study_store().get_marking_session_participant_id(marking_session_id)
+    return owner or session["examiner_id"]
+
+
 def _load_judgement_context(
+    request: Request,
     marking_session_id: str,
     assessment_id: str,
     candidate_id: str,
 ) -> tuple[GraphService, dict, dict, dict]:
-    _require_session(marking_session_id)
+    _require_session(request, marking_session_id)
     service = _require_assessment(assessment_id)
     try:
         response_id = resolve_response_id(DATA_DIR, assessment_id, candidate_id)
@@ -317,12 +344,15 @@ def _record_conversation_turn(
     )
 
 
-def _save_and_view(
+def _mutate_judgement_view(
     store: JudgementStore,
-    state: dict,
+    marking_session_id: str,
+    assessment_id: str,
+    response_id: str,
+    mutator,
     graph_service: GraphService,
 ) -> dict:
-    store.save(state)
+    state = store.update(marking_session_id, assessment_id, response_id, mutator)
     return judgement_view(state, graph_service, DATA_DIR)
 
 
@@ -447,17 +477,25 @@ class ConversationActivateRequest(BaseModel):
 
 
 @app.get("/health")
-def health() -> dict:
+def health():
+    from app.db import schema_status
+
     service = _require_assessment(DEFAULT_ASSESSMENT_ID)
     summary = service.summary()
-    return {
+    database = schema_status()
+    payload = {
         "status": "ok",
         "assessment_id": summary["assessment_id"],
         "node_count": summary["node_count"],
         "edge_count": summary["edge_count"],
         "jev_labels": summary["jev_labels"],
         "assessments": list_assessment_ids(DATA_DIR),
+        "database": database,
     }
+    if database["configured"] and not database["ok"]:
+        payload["status"] = "unhealthy"
+        return JSONResponse(payload, status_code=503)
+    return payload
 
 
 @app.get("/assessments")
@@ -517,20 +555,24 @@ def get_candidate(assessment_id: str, candidate_id: str) -> dict:
 
 @app.post("/marking-sessions")
 def post_marking_session(body: CreateMarkingSessionRequest) -> dict:
+    reject_if_study_mode()
     session = _judgement_store().create_session(body.examiner_id, body.label)
     return session
 
 
 @app.get("/marking-sessions/{marking_session_id}")
-def get_marking_session(marking_session_id: str) -> dict:
-    return _require_session(marking_session_id)
+def get_marking_session(marking_session_id: str, request: Request) -> dict:
+    return _require_session(request, marking_session_id)
 
 
 @app.get(
     "/marking-sessions/{marking_session_id}/assessments/{assessment_id}/candidates/{candidate_id}/judgement"
 )
-def get_judgement(marking_session_id: str, assessment_id: str, candidate_id: str) -> dict:
+def get_judgement(
+    marking_session_id: str, assessment_id: str, candidate_id: str, request: Request
+) -> dict:
     service, _record, state, _store = _load_judgement_context(
+        request,
         marking_session_id,
         assessment_id,
         candidate_id,
@@ -554,16 +596,20 @@ def post_judgement_coding(
     marking_session_id: str,
     assessment_id: str,
     candidate_id: str,
+    request: Request,
     body: CreateCodingRequest,
 ) -> dict:
     _require_study_marking_open(marking_session_id)
-    session = _require_session(marking_session_id)
-    service, record, state, store = _load_judgement_context(
+    examiner = _examiner_id(request, marking_session_id)
+    service, record, _state, store = _load_judgement_context(
+        request,
         marking_session_id,
         assessment_id,
         candidate_id,
     )
-    try:
+    response_id = record["response_id"]
+
+    def mutator(state: dict) -> None:
         create_coding(
             state,
             record,
@@ -572,14 +618,18 @@ def post_judgement_coding(
             end_char=body.end_char,
             text=body.text,
             criterion_id=body.criterion_id,
-            examiner_id=session["examiner_id"],
+            examiner_id=examiner,
             relation=body.relation,
+        )
+
+    try:
+        return _mutate_judgement_view(
+            store, marking_session_id, assessment_id, response_id, mutator, service
         )
     except KeyError as exc:
         raise HTTPException(status_code=404, detail=f"Criterion not found: {exc}") from None
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from None
-    return _save_and_view(store, state, service)
 
 
 @app.patch(
@@ -590,16 +640,20 @@ def patch_judgement_coding(
     assessment_id: str,
     candidate_id: str,
     coding_id: str,
+    request: Request,
     body: UpdateCodingRequest,
 ) -> dict:
     _require_study_marking_open(marking_session_id)
-    session = _require_session(marking_session_id)
-    service, record, state, store = _load_judgement_context(
+    examiner = _examiner_id(request, marking_session_id)
+    service, record, _state, store = _load_judgement_context(
+        request,
         marking_session_id,
         assessment_id,
         candidate_id,
     )
-    try:
+    response_id = record["response_id"]
+
+    def mutator(state: dict) -> None:
         update_coding(
             state,
             record,
@@ -609,14 +663,18 @@ def patch_judgement_coding(
             start_char=body.start_char,
             end_char=body.end_char,
             text=body.text,
-            examiner_id=session["examiner_id"],
+            examiner_id=examiner,
             relation=body.relation,
+        )
+
+    try:
+        return _mutate_judgement_view(
+            store, marking_session_id, assessment_id, response_id, mutator, service
         )
     except KeyError:
         raise HTTPException(status_code=404, detail=f"Coding not found: {coding_id}") from None
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from None
-    return _save_and_view(store, state, service)
 
 
 @app.delete(
@@ -627,19 +685,27 @@ def delete_judgement_coding(
     assessment_id: str,
     candidate_id: str,
     coding_id: str,
+    request: Request,
 ) -> dict:
     _require_study_marking_open(marking_session_id)
-    session = _require_session(marking_session_id)
-    service, _record, state, store = _load_judgement_context(
+    examiner = _examiner_id(request, marking_session_id)
+    service, record, _state, store = _load_judgement_context(
+        request,
         marking_session_id,
         assessment_id,
         candidate_id,
     )
+    response_id = record["response_id"]
+
+    def mutator(state: dict) -> None:
+        remove_coding(state, coding_id, examiner_id=examiner)
+
     try:
-        remove_coding(state, coding_id, examiner_id=session["examiner_id"])
+        return _mutate_judgement_view(
+            store, marking_session_id, assessment_id, response_id, mutator, service
+        )
     except KeyError:
         raise HTTPException(status_code=404, detail=f"Coding not found: {coding_id}") from None
-    return _save_and_view(store, state, service)
 
 
 @app.put(
@@ -650,25 +716,33 @@ def put_tentative_level(
     assessment_id: str,
     candidate_id: str,
     body: TentativeLevelRequest,
+    request: Request,
 ) -> dict:
     _require_study_marking_open(marking_session_id)
-    session = _require_session(marking_session_id)
-    service, _record, state, store = _load_judgement_context(
+    examiner = _examiner_id(request, marking_session_id)
+    service, record, _state, store = _load_judgement_context(
+        request,
         marking_session_id,
         assessment_id,
         candidate_id,
     )
+    response_id = record["response_id"]
     levels = levels_view(service, DATA_DIR)["levels"]
-    try:
+
+    def mutator(state: dict) -> None:
         set_tentative_level(
             state,
             levels,
             body.level,
-            examiner_id=session["examiner_id"],
+            examiner_id=examiner,
+        )
+
+    try:
+        return _mutate_judgement_view(
+            store, marking_session_id, assessment_id, response_id, mutator, service
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from None
-    return _save_and_view(store, state, service)
 
 
 @app.get(
@@ -678,9 +752,11 @@ def list_ai_interpretations(
     marking_session_id: str,
     assessment_id: str,
     candidate_id: str,
+    request: Request,
 ) -> dict:
-    _require_session(marking_session_id)
+    _require_session(request, marking_session_id)
     service, record, state, _store = _load_judgement_context(
+        request,
         marking_session_id,
         assessment_id,
         candidate_id,
@@ -709,10 +785,12 @@ def post_ai_check(
     assessment_id: str,
     candidate_id: str,
     coding_id: str,
+    request: Request,
     body: AiCheckRequest,
 ) -> dict:
-    _require_session(marking_session_id)
+    _require_session(request, marking_session_id)
     service, record, state, _store = _load_judgement_context(
+        request,
         marking_session_id,
         assessment_id,
         candidate_id,
@@ -774,10 +852,12 @@ def post_level_ai_check(
     marking_session_id: str,
     assessment_id: str,
     candidate_id: str,
+    request: Request,
     body: AiCheckRequest,
 ) -> dict:
-    _require_session(marking_session_id)
+    _require_session(request, marking_session_id)
     service, record, state, _store = _load_judgement_context(
+        request,
         marking_session_id,
         assessment_id,
         candidate_id,
@@ -840,10 +920,12 @@ def patch_ai_interpretation(
     assessment_id: str,
     candidate_id: str,
     ai_id: str,
+    request: Request,
     body: AiInterpretationStatusRequest,
 ) -> dict:
-    _require_session(marking_session_id)
+    _require_session(request, marking_session_id)
     _service, record, state, _store = _load_judgement_context(
+        request,
         marking_session_id,
         assessment_id,
         candidate_id,
@@ -883,9 +965,11 @@ def get_conversation(
     marking_session_id: str,
     assessment_id: str,
     candidate_id: str,
+    request: Request,
 ) -> dict:
-    _require_session(marking_session_id)
+    _require_session(request, marking_session_id)
     _service, record, _state, _store = _load_judgement_context(
+        request,
         marking_session_id,
         assessment_id,
         candidate_id,
@@ -902,10 +986,12 @@ def post_conversation_launch(
     marking_session_id: str,
     assessment_id: str,
     candidate_id: str,
+    request: Request,
     body: ConversationLaunchRequest,
 ) -> dict:
-    _require_session(marking_session_id)
+    _require_session(request, marking_session_id)
     service, record, state, _store = _load_judgement_context(
+        request,
         marking_session_id,
         assessment_id,
         candidate_id,
@@ -994,18 +1080,26 @@ def post_conversation_launch(
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from None
     elif body.source == "explore_level":
-        try:
-            interpretation = update_level_interpretation_status(
-                ai_payload,
-                interpretation["id"],
+        level_interp_id = interpretation["id"]
+
+        def _mark_explore_level(payload: dict) -> dict:
+            return update_level_interpretation_status(
+                payload,
+                level_interp_id,
                 "explore",
                 state,
             )
-            ai_store.save(ai_payload)
+
+        try:
+            interpretation = ai_store.update(
+                marking_session_id,
+                record["response_id"],
+                _mark_explore_level,
+            )
         except KeyError:
             raise HTTPException(
                 status_code=404,
-                detail=f"Interpretation not found: {interpretation['id']}",
+                detail=f"Interpretation not found: {level_interp_id}",
             ) from None
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from None
@@ -1069,10 +1163,12 @@ def post_conversation_active(
     marking_session_id: str,
     assessment_id: str,
     candidate_id: str,
+    request: Request,
     body: ConversationActivateRequest,
 ) -> dict:
-    _require_session(marking_session_id)
+    _require_session(request, marking_session_id)
     _service, record, _state, _store = _load_judgement_context(
+        request,
         marking_session_id,
         assessment_id,
         candidate_id,
@@ -1099,9 +1195,11 @@ def post_conversation_context(
     marking_session_id: str,
     assessment_id: str,
     candidate_id: str,
+    request: Request,
 ) -> dict:
-    _require_session(marking_session_id)
+    _require_session(request, marking_session_id)
     service, record, state, _store = _load_judgement_context(
+        request,
         marking_session_id,
         assessment_id,
         candidate_id,
@@ -1130,9 +1228,11 @@ def delete_conversation_context_route(
     assessment_id: str,
     candidate_id: str,
     context_id: str,
+    request: Request,
 ) -> dict:
-    _require_session(marking_session_id)
+    _require_session(request, marking_session_id)
     _service, record, _state, _store = _load_judgement_context(
+        request,
         marking_session_id,
         assessment_id,
         candidate_id,
@@ -1159,10 +1259,12 @@ def post_conversation_message(
     marking_session_id: str,
     assessment_id: str,
     candidate_id: str,
+    request: Request,
     body: ConversationMessageRequest,
 ) -> dict:
-    _require_session(marking_session_id)
+    _require_session(request, marking_session_id)
     service, record, state, _store = _load_judgement_context(
+        request,
         marking_session_id,
         assessment_id,
         candidate_id,
@@ -1221,13 +1323,14 @@ def post_conversation_message(
 def get_level_context(
     assessment_id: str,
     level: int,
+    request: Request,
     marking_session_id: str | None = Query(default=None),
     candidate_id: str | None = Query(default=None),
 ) -> dict:
     service = _require_assessment(assessment_id)
     state = None
     if marking_session_id is not None and candidate_id is not None:
-        _require_session(marking_session_id)
+        _require_session(request, marking_session_id)
         try:
             response_id = resolve_response_id(DATA_DIR, assessment_id, candidate_id)
         except KeyError:
@@ -1269,6 +1372,7 @@ def get_response(response_id: str) -> dict:
 
 @app.post("/responses/{response_id}/candidates")
 def post_candidates(response_id: str, body: CandidatesRequest) -> dict:
+    reject_if_study_mode()
     try:
         record = load_response(response_id, responses_dir=RESPONSES_DIR)
     except KeyError:
@@ -1293,6 +1397,7 @@ def get_criterion_context(criterion_id: str) -> dict:
 
 @app.post("/classify")
 def post_classify(body: ClassifyRequest) -> dict:
+    reject_if_study_mode()
     try:
         record = load_response(body.response_id, responses_dir=RESPONSES_DIR)
     except KeyError:
@@ -1318,6 +1423,7 @@ def post_classify(body: ClassifyRequest) -> dict:
 
 @app.post("/classify-top")
 def post_classify_top(body: ClassifyTopRequest) -> dict:
+    reject_if_study_mode()
     try:
         record = load_response(body.response_id, responses_dir=RESPONSES_DIR)
     except KeyError:
@@ -1346,6 +1452,7 @@ def post_classify_top(body: ClassifyTopRequest) -> dict:
 
 @app.get("/responses/{response_id}/hypotheses")
 def get_hypotheses(response_id: str) -> dict:
+    reject_if_study_mode()
     try:
         record = load_response(response_id, responses_dir=RESPONSES_DIR)
     except KeyError:
@@ -1355,6 +1462,7 @@ def get_hypotheses(response_id: str) -> dict:
 
 @app.get("/graph/nodes/{node_id}")
 def get_node(node_id: str) -> dict:
+    reject_if_study_mode()
     service = _require_assessment(DEFAULT_ASSESSMENT_ID)
     try:
         return service.get_node(node_id)
@@ -1368,6 +1476,7 @@ def get_neighbors(
     relation: str | None = Query(default=None),
     kind: EdgeKindFilter = Query(default="all"),
 ) -> dict:
+    reject_if_study_mode()
     service = _require_assessment(DEFAULT_ASSESSMENT_ID)
     try:
         return {"node_id": node_id, "neighbors": service.get_neighbors(node_id, relation=relation, kind=kind)}
@@ -1380,6 +1489,7 @@ def get_context(
     node_id: str,
     include_structural: bool = Query(default=False),
 ) -> dict:
+    reject_if_study_mode()
     service = _require_assessment(DEFAULT_ASSESSMENT_ID)
     try:
         return service.get_context(node_id, include_structural=include_structural)
@@ -1394,6 +1504,7 @@ def find_path(
     relation: str | None = Query(default=None),
     kind: EdgeKindFilter = Query(default="all"),
 ) -> dict:
+    reject_if_study_mode()
     service = _require_assessment(DEFAULT_ASSESSMENT_ID)
     try:
         path = service.find_path(source, target, relation=relation, kind=kind)

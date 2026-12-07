@@ -1,12 +1,14 @@
 from __future__ import annotations
 
-import json
-import os
 import uuid
+from collections.abc import Callable
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from psycopg.types.json import Json
+
+from app.db import transaction
 from app.graph import is_codable_criterion
 from app.graph_service import GraphService
 from app.views import _strip_display_text, levels_view
@@ -40,43 +42,84 @@ def _new_session_id() -> str:
     return f"ms-{uuid.uuid4().hex[:8]}"
 
 
+def _serialize_ts(value: Any) -> Any:
+    if isinstance(value, datetime):
+        return value.astimezone(timezone.utc).isoformat()
+    return value
+
+
+def _empty_judgement_state(
+    marking_session_id: str,
+    assessment_id: str,
+    response_id: str,
+) -> dict[str, Any]:
+    return {
+        "schema_version": 1,
+        "marking_session_id": marking_session_id,
+        "assessment_id": assessment_id,
+        "response_id": response_id,
+        "evidence_spans": [],
+        "relations": [],
+        "tentative_level": None,
+        "events": [],
+        "updated_at": None,
+    }
+
+
 class JudgementStore:
-    def __init__(self, judgements_dir: Path) -> None:
-        self.judgements_dir = judgements_dir
-        self.judgements_dir.mkdir(parents=True, exist_ok=True)
+    """Marking session metadata and judgement documents in PostgreSQL."""
 
-    def _session_path(self, marking_session_id: str) -> Path:
-        return self.judgements_dir / marking_session_id / "session.json"
+    def __init__(self, judgements_dir: Path | None = None) -> None:
+        del judgements_dir
 
-    def _judgement_path(self, marking_session_id: str, response_id: str) -> Path:
-        return self.judgements_dir / marking_session_id / f"{response_id}.json"
-
-    def _atomic_write(self, path: Path, payload: dict[str, Any]) -> None:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        tmp_path = path.with_suffix(path.suffix + ".tmp")
-        with tmp_path.open("w", encoding="utf-8") as handle:
-            json.dump(payload, handle, indent=2)
-            handle.write("\n")
-        os.replace(tmp_path, path)
-
-    def create_session(self, examiner_id: str, label: str | None = None) -> dict[str, Any]:
+    def create_session(
+        self,
+        examiner_id: str,
+        label: str | None = None,
+        *,
+        participant_id: str | None = None,
+    ) -> dict[str, Any]:
         marking_session_id = _new_session_id()
-        now = _utc_now()
-        session = {
-            "marking_session_id": marking_session_id,
-            "examiner_id": examiner_id,
-            "label": label,
-            "created_at": now,
+        now = datetime.now(timezone.utc)
+        owner = participant_id
+        if owner is None and examiner_id.startswith(("BIO-", "STAGE2-", "FLOW-", "CONC-")):
+            owner = examiner_id
+        effective_examiner = owner or examiner_id
+        with transaction() as conn:
+            row = conn.execute(
+                """
+                INSERT INTO marking_sessions (
+                    marking_session_id, participant_id, examiner_id, label, created_at
+                ) VALUES (%s, %s, %s, %s, %s)
+                RETURNING marking_session_id, examiner_id, label, created_at
+                """,
+                (marking_session_id, owner, effective_examiner, label, now),
+            ).fetchone()
+        return {
+            "marking_session_id": row["marking_session_id"],
+            "examiner_id": row["examiner_id"],
+            "label": row["label"],
+            "created_at": _serialize_ts(row["created_at"]),
         }
-        self._atomic_write(self._session_path(marking_session_id), session)
-        return session
 
     def get_session(self, marking_session_id: str) -> dict[str, Any]:
-        path = self._session_path(marking_session_id)
-        if not path.is_file():
+        with transaction() as conn:
+            row = conn.execute(
+                """
+                SELECT marking_session_id, examiner_id, label, created_at
+                FROM marking_sessions
+                WHERE marking_session_id = %s
+                """,
+                (marking_session_id,),
+            ).fetchone()
+        if row is None:
             raise KeyError(marking_session_id)
-        with path.open(encoding="utf-8") as handle:
-            return json.load(handle)
+        return {
+            "marking_session_id": row["marking_session_id"],
+            "examiner_id": row["examiner_id"],
+            "label": row["label"],
+            "created_at": _serialize_ts(row["created_at"]),
+        }
 
     def load(
         self,
@@ -84,27 +127,92 @@ class JudgementStore:
         assessment_id: str,
         response_id: str,
     ) -> dict[str, Any]:
-        path = self._judgement_path(marking_session_id, response_id)
-        if not path.is_file():
-            return {
-                "schema_version": 1,
-                "marking_session_id": marking_session_id,
-                "assessment_id": assessment_id,
-                "response_id": response_id,
-                "evidence_spans": [],
-                "relations": [],
-                "tentative_level": None,
-                "events": [],
-                "updated_at": None,
-            }
-        with path.open(encoding="utf-8") as handle:
-            return json.load(handle)
+        with transaction() as conn:
+            row = conn.execute(
+                """
+                SELECT state FROM judgements
+                WHERE marking_session_id = %s AND response_id = %s
+                """,
+                (marking_session_id, response_id),
+            ).fetchone()
+        if row is None:
+            return _empty_judgement_state(marking_session_id, assessment_id, response_id)
+        state = dict(row["state"])
+        state.setdefault("marking_session_id", marking_session_id)
+        state.setdefault("response_id", response_id)
+        state.setdefault("assessment_id", assessment_id)
+        return state
 
     def save(self, state: dict[str, Any]) -> None:
-        state["updated_at"] = _utc_now()
         marking_session_id = state["marking_session_id"]
         response_id = state["response_id"]
-        self._atomic_write(self._judgement_path(marking_session_id, response_id), state)
+        assessment_id = state["assessment_id"]
+        state["updated_at"] = _utc_now()
+        now = datetime.now(timezone.utc)
+        with transaction() as conn:
+            conn.execute(
+                """
+                INSERT INTO judgements (
+                    marking_session_id, response_id, assessment_id, state, version, updated_at
+                ) VALUES (%s, %s, %s, %s, 1, %s)
+                ON CONFLICT (marking_session_id, response_id) DO UPDATE SET
+                    state = EXCLUDED.state,
+                    assessment_id = EXCLUDED.assessment_id,
+                    version = judgements.version + 1,
+                    updated_at = EXCLUDED.updated_at
+                """,
+                (marking_session_id, response_id, assessment_id, Json(state), now),
+            )
+
+    def update(
+        self,
+        marking_session_id: str,
+        assessment_id: str,
+        response_id: str,
+        mutator: Callable[[dict[str, Any]], Any],
+    ) -> dict[str, Any]:
+        now = datetime.now(timezone.utc)
+        with transaction() as conn:
+            conn.execute(
+                """
+                INSERT INTO judgements (
+                    marking_session_id, response_id, assessment_id, state, version, updated_at
+                ) VALUES (%s, %s, %s, %s, 1, %s)
+                ON CONFLICT (marking_session_id, response_id) DO NOTHING
+                """,
+                (
+                    marking_session_id,
+                    response_id,
+                    assessment_id,
+                    Json(_empty_judgement_state(marking_session_id, assessment_id, response_id)),
+                    now,
+                ),
+            )
+            row = conn.execute(
+                """
+                SELECT state, version FROM judgements
+                WHERE marking_session_id = %s AND response_id = %s
+                FOR UPDATE
+                """,
+                (marking_session_id, response_id),
+            ).fetchone()
+            if row is None:
+                raise KeyError(marking_session_id)
+            state = dict(row["state"])
+            state.setdefault("marking_session_id", marking_session_id)
+            state.setdefault("response_id", response_id)
+            state.setdefault("assessment_id", assessment_id)
+            mutator(state)
+            state["updated_at"] = _utc_now()
+            conn.execute(
+                """
+                UPDATE judgements
+                SET state = %s, version = %s, updated_at = %s, assessment_id = %s
+                WHERE marking_session_id = %s AND response_id = %s
+                """,
+                (Json(state), int(row["version"]) + 1, now, assessment_id, marking_session_id, response_id),
+            )
+        return state
 
 
 def _append_event(

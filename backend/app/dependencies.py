@@ -8,6 +8,7 @@ from pathlib import Path
 from fastapi import HTTPException, Request
 
 from app.judgement import JudgementStore
+from app.study.security import study_mode_enabled
 from app.study.service import StudyService
 from app.study.store import StudyStore
 
@@ -18,7 +19,8 @@ from app.paths import PROJECT_ROOT
 
 DATA_DIR = str(_DATA_DIR_PATH)
 JUDGEMENTS_DIR = Path(os.getenv("VEA_JUDGEMENTS_DIR", str(Path(DATA_DIR) / "judgements")))
-STUDY_DB_PATH = os.getenv("VEA_STUDY_DB", str(Path(DATA_DIR) / "study.db"))
+
+_study_store: StudyStore | None = None
 
 
 def judgement_store() -> JudgementStore:
@@ -27,8 +29,10 @@ def judgement_store() -> JudgementStore:
 
 
 def study_store() -> StudyStore:
-    path = os.getenv("VEA_STUDY_DB", str(Path(DATA_DIR) / "study.db"))
-    return StudyStore(path)
+    global _study_store
+    if _study_store is None:
+        _study_store = StudyStore()
+    return _study_store
 
 
 def study_service() -> StudyService:
@@ -51,8 +55,33 @@ def require_study_session(request: Request) -> tuple[str, dict]:
     try:
         payload = study_service().restore_session(session_id)
     except KeyError:
-        raise HTTPException(status_code=401, detail="Invalid study session") from None
+        raise HTTPException(status_code=401, detail="Study session expired or invalid") from None
     return session_id, payload
+
+
+def reject_if_study_mode() -> None:
+    if study_mode_enabled():
+        raise HTTPException(status_code=404, detail="Not found")
+
+
+def require_marking_access(request: Request, marking_session_id: str) -> str:
+    """Return the owning participant_id when the session is study-scoped."""
+    owner = study_store().get_marking_session_participant_id(marking_session_id)
+    if owner is None:
+        if study_mode_enabled():
+            raise HTTPException(
+                status_code=404,
+                detail=f"Marking session not found: {marking_session_id}",
+            )
+        return ""
+    _, payload = require_study_session(request)
+    participant_id = payload["participant"]["participant_id"]
+    if participant_id != owner:
+        raise HTTPException(
+            status_code=403,
+            detail="Marking session does not belong to this participant",
+        )
+    return participant_id
 
 
 def require_trial_access(request: Request, trial_id: str) -> dict:
