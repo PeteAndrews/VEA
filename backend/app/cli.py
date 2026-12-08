@@ -99,6 +99,28 @@ def build_parser() -> argparse.ArgumentParser:
         help="Replace existing tokens. Without this flag, existing tokens are kept.",
     )
 
+    reset_participant = sub.add_parser("reset-participant")
+    reset_participant.add_argument("--participant-id", required=True)
+    reset_participant.add_argument(
+        "--apply",
+        action="store_true",
+        help="Delete this participant's study progress. Without this flag, only print counts.",
+    )
+    reset_participant.add_argument(
+        "--allow-active",
+        action="store_true",
+        help="Reset even when an unexpired study session exists.",
+    )
+
+    purge_events = sub.add_parser("purge-interaction-events")
+    purge_events.add_argument("--participant-id", required=True)
+    purge_events.add_argument("--marking-session-id", action="append", required=True)
+    purge_events.add_argument(
+        "--apply",
+        action="store_true",
+        help="Delete interaction events for those marking sessions using VEA_ADMIN_DATABASE_URL.",
+    )
+
     sub.add_parser("db-migrate")
 
     sub.add_parser("summary")
@@ -201,6 +223,42 @@ def main(argv: list[str] | None = None) -> int:
                 _print(retrieval.similar(args.response_segment_id, top_k=args.top_k, scope=args.scope))
             else:
                 _print(retrieval.response_context(args.response_segment_id, top_k=args.top_k, scope=args.scope))
+            return 0
+
+        if args.command == "reset-participant":
+            from app.classifier import load_env_file
+            from app.study.reset import ResetRefused, reset_participant
+
+            load_env_file()
+            try:
+                _print(
+                    reset_participant(
+                        args.participant_id,
+                        apply=args.apply,
+                        allow_active=args.allow_active,
+                    )
+                )
+            except ResetRefused as exc:
+                _print({"error": str(exc), "participant_id": args.participant_id.strip()})
+                return 1
+            return 0
+
+        if args.command == "purge-interaction-events":
+            from app.classifier import load_env_file
+            from app.study.reset import ResetRefused, purge_interaction_events
+
+            load_env_file()
+            try:
+                _print(
+                    purge_interaction_events(
+                        args.participant_id,
+                        list(args.marking_session_id),
+                        apply=args.apply,
+                    )
+                )
+            except ResetRefused as exc:
+                _print({"error": str(exc), "participant_id": args.participant_id.strip()})
+                return 1
             return 0
 
         if args.command == "db-migrate":
