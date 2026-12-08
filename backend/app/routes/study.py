@@ -11,6 +11,7 @@ from pydantic import BaseModel, Field, field_validator
 
 from app.dependencies import (
     STUDY_SESSION_COOKIE,
+    get_study_session_id,
     require_study_session,
     study_service,
 )
@@ -24,6 +25,34 @@ from app.study.security import (
 )
 
 router = APIRouter(prefix="/study", tags=["study"])
+
+
+def _cross_site_cookies_enabled() -> bool:
+    return os.getenv("VEA_CROSS_SITE_COOKIES", "0") == "1"
+
+
+def _apply_study_session_cookie(response: Response, session_id: str) -> None:
+    cross_site = _cross_site_cookies_enabled()
+    response.set_cookie(
+        key=STUDY_SESSION_COOKIE,
+        value=session_id,
+        httponly=True,
+        secure=cross_site,
+        samesite="none" if cross_site else "lax",
+        max_age=study_session_cookie_max_age(),
+        path="/",
+    )
+
+
+def _clear_study_session_cookie(response: Response) -> None:
+    cross_site = _cross_site_cookies_enabled()
+    response.delete_cookie(
+        key=STUDY_SESSION_COOKIE,
+        httponly=True,
+        secure=cross_site,
+        samesite="none" if cross_site else "lax",
+        path="/",
+    )
 
 
 class StudySessionRequest(BaseModel):
@@ -68,17 +97,17 @@ def create_study_session(body: StudySessionRequest, request: Request, response: 
         record_failed_login(client_key)
         raise HTTPException(status_code=401, detail=str(exc)) from None
     clear_login_failures(client_key)
-    cross_site = os.getenv("VEA_CROSS_SITE_COOKIES", "0") == "1"
-
-    response.set_cookie(
-        key=STUDY_SESSION_COOKIE,
-        value=payload["session_id"],
-        httponly=True,
-        secure=cross_site,
-        samesite="none" if cross_site else "lax",
-        max_age=study_session_cookie_max_age(),
-    )
+    _apply_study_session_cookie(response, payload["session_id"])
     return payload
+
+
+@router.post("/logout")
+def logout_study_session(request: Request, response: Response) -> dict:
+    session_id = get_study_session_id(request)
+    if session_id:
+        study_service().logout_study_session(session_id)
+    _clear_study_session_cookie(response)
+    return {"ok": True}
 
 
 @router.get("/session")

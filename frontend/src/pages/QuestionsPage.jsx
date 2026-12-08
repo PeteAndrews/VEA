@@ -202,7 +202,6 @@ export default function QuestionsPage() {
   const dispatch = useDispatch();
   const navigate = useNavigate();
   const {
-    participant,
     questions,
     conditions,
     layout,
@@ -254,14 +253,8 @@ export default function QuestionsPage() {
   return (
     <AppShell breadcrumb="Study > Question selection">
       <div className="questions-page">
-        <h1>Your assigned questions</h1>
-        {participant ? (
-          <p className="muted">
-            Subject: {participant.subject}
-            {participant.condition === "within" ? " · Within-subjects study" : ` · Condition: ${participant.condition}`}
-          </p>
-        ) : null}
-        {status === "loading" ? <p>Loading assigned questions...</p> : null}
+        <h1>Study tasks</h1>
+        {status === "loading" ? <p>Loading...</p> : null}
         {error ? <p className="error">{error}</p> : null}
         {continueError ? <p className="error">{continueError}</p> : null}
         {showWalkthrough ? (

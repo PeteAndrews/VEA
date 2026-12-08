@@ -64,6 +64,9 @@ class StudyService:
             "progress": self.study_progress(participant),
         }
 
+    def logout_study_session(self, session_id: str) -> None:
+        self.store.revoke_study_session(session_id)
+
     def restore_session(self, session_id: str) -> dict[str, Any]:
         session = self.store.touch_study_session(session_id)
         if session is None:

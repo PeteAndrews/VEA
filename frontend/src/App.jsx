@@ -26,6 +26,13 @@ export default function App() {
 
   useEffect(() => {
     dispatch(restoreStudySession());
+    function restoreAfterCache(event) {
+      if (event.persisted) {
+        dispatch(restoreStudySession());
+      }
+    }
+    window.addEventListener("pageshow", restoreAfterCache);
+    return () => window.removeEventListener("pageshow", restoreAfterCache);
   }, [dispatch]);
 
   return (

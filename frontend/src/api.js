@@ -211,6 +211,10 @@ export function startStudySession(token) {
   return sendJson("POST", "/api/study/session", { token });
 }
 
+export function endStudySession() {
+  return sendJson("POST", "/api/study/logout", {});
+}
+
 export function fetchStudySession() {
   return fetchJson("/api/study/session");
 }

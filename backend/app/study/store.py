@@ -224,6 +224,20 @@ class StudyStore:
             "expires_at": expires_at.isoformat(),
         }
 
+    def revoke_study_session(self, session_id: str) -> bool:
+        now = _utc_now()
+        with transaction() as conn:
+            row = conn.execute(
+                """
+                UPDATE study_sessions
+                SET revoked_at = %s
+                WHERE session_id = %s AND revoked_at IS NULL
+                RETURNING session_id
+                """,
+                (now, session_id),
+            ).fetchone()
+        return row is not None
+
     def touch_study_session(self, session_id: str) -> dict[str, Any] | None:
         now = _utc_now()
         ttl = study_session_ttl_hours()
