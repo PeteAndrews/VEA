@@ -15,7 +15,7 @@ from app.assistant_context import (
     sync_flat_mirrors,
     verify_anchor_unchanged,
 )
-from app.assistant_tools import ToolRuntime, tool_schemas
+from app.assistant_tools import ToolRuntime, tool_schemas, unambiguous_evidence_match
 
 MAX_TOOL_ROUNDS = 4
 MAX_TOOL_CALLS = 8
@@ -175,7 +175,39 @@ def run_assistant_turn(
     tools = tool_schemas()
     assistant_text = ""
     fast_evidence_reply = False
-    while rounds < MAX_TOOL_ROUNDS and tool_calls < MAX_TOOL_CALLS:
+    if not launch and content and str(content).strip() and fast_evidence_reply_enabled() and graph_service is not None:
+        match = unambiguous_evidence_match(str(content), graph_service, record)
+        if match is not None:
+            started = _utc_now()
+            try:
+                result = runtime.assess_link(
+                    int(match["start_char"]),
+                    int(match["end_char"]),
+                    str(match["criterion_id"]),
+                    text=match.get("text"),
+                )
+            except Exception as exc:  # noqa: BLE001
+                result = {"error": str(exc)}
+            reply = evidence_reply_from_tool_result(result) if isinstance(result, dict) else None
+            if reply:
+                tool_trace.append(
+                    {
+                        "name": "assess_link",
+                        "args": {
+                            "start_char": match["start_char"],
+                            "end_char": match["end_char"],
+                            "criterion_id": match["criterion_id"],
+                            "text": match.get("text"),
+                        },
+                        "result": result,
+                        "error": None,
+                        "started_at": started,
+                    }
+                )
+                assistant_text = reply
+                fast_evidence_reply = True
+
+    while not assistant_text and rounds < MAX_TOOL_ROUNDS and tool_calls < MAX_TOOL_CALLS:
         rounds += 1
         response = llm.respond_with_tools(
             instructions=instructions,

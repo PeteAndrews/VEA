@@ -249,7 +249,6 @@ export default function ExaminerAssistantPanel({ assessmentId, candidateId }) {
             {openGeneralStatus === "loading" ? (
               <p className="status-text">Opening new chat...</p>
             ) : null}
-            {sendStatus === "loading" ? <p className="status-text">Thinking...</p> : null}
             {launchError ? <p className="error">{launchError}</p> : null}
             {activateError ? <p className="error">{activateError}</p> : null}
             {openGeneralError ? <p className="error">{openGeneralError}</p> : null}
@@ -265,6 +264,12 @@ export default function ExaminerAssistantPanel({ assessmentId, candidateId }) {
                 <AssistantMessage message={message} onCitationClick={handleCitationClick} />
               </div>
             ))}
+            {sendStatus === "loading" ? (
+              <p className="assistant-thinking" role="status">
+                <span className="assistant-thinking-spinner" aria-hidden="true" />
+                Thinking...
+              </p>
+            ) : null}
             <div ref={messagesEndRef} />
           </div>
 

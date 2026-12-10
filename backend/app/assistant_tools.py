@@ -84,6 +84,137 @@ def _token_set(text: str) -> set[str]:
     }
 
 
+_MATCH_STOPWORDS = _token_set("").union(
+    {
+        "the",
+        "and",
+        "with",
+        "for",
+        "that",
+        "this",
+        "does",
+        "did",
+        "response",
+        "support",
+        "using",
+        "from",
+        "into",
+        "same",
+        "answer",
+        "contain",
+        "contains",
+        "evidence",
+        "what",
+        "which",
+        "how",
+        "can",
+        "are",
+        "was",
+        "were",
+        "about",
+        "there",
+        "any",
+        "have",
+        "has",
+        "been",
+        "not",
+        "but",
+        "its",
+        "their",
+        "they",
+        "you",
+        "your",
+        "please",
+        "show",
+        "find",
+        "where",
+        "when",
+        "why",
+        "mention",
+        "mentions",
+        "include",
+        "includes",
+        "whether",
+        "point",
+        "mark",
+        "scheme",
+        "candidate",
+    }
+)
+
+
+def _stem_token(token: str) -> str:
+    """Light stem so stimulating/stimulate match, while keeping short tokens such as LH."""
+    if len(token) > 5 and token.endswith("ing"):
+        token = token[:-3]
+    elif len(token) > 4 and token.endswith("ed"):
+        token = token[:-2]
+    elif len(token) > 4 and token.endswith("es"):
+        token = token[:-2]
+    elif len(token) > 3 and token.endswith("s") and not token.endswith("ss"):
+        token = token[:-1]
+    if len(token) > 4 and token.endswith("e"):
+        token = token[:-1]
+    return token
+
+
+def _content_stems(text: str) -> set[str]:
+    return {
+        _stem_token(token)
+        for token in re.findall(r"[a-z0-9]+", _normalize(text))
+        if len(token) >= 2 and token not in _MATCH_STOPWORDS
+    }
+
+
+def unambiguous_evidence_match(
+    question: str,
+    graph_service: GraphService,
+    record: dict[str, Any],
+) -> dict[str, Any] | None:
+    """One criterion and one span that both contain every content stem in the question.
+
+    A merely highest word-overlap is not a match. None means the caller should keep
+    the normal assistant workflow.
+    """
+    stems = _content_stems(question)
+    if len(stems) < 2 or graph_service is None:
+        return None
+    graph = getattr(graph_service, "graph", None)
+    nodes = getattr(graph, "nodes", None)
+    if not isinstance(nodes, dict):
+        return None
+
+    criteria = []
+    for node_id, node in nodes.items():
+        if node.get("node_type") != "mark_point" or not is_codable_criterion(node.get("segment_type")):
+            continue
+        text = _strip_criterion_prefix(node.get("text") or "")
+        if not text or not stems <= _content_stems(text):
+            continue
+        criteria.append({"id": node.get("id") or node_id, "text": text})
+    if len(criteria) != 1:
+        return None
+
+    spans = []
+    for segment in record.get("segments") or []:
+        text = segment.get("text") or ""
+        if text and stems <= _content_stems(text):
+            spans.append(_segment_dict(segment))
+    if len(spans) != 1:
+        return None
+    span = spans[0]
+    if span.get("start_char") is None or span.get("end_char") is None or not span.get("text"):
+        return None
+    return {
+        "criterion_id": criteria[0]["id"],
+        "criterion_text": criteria[0]["text"],
+        "segment_id": span.get("segment_id"),
+        "text": span["text"],
+        "start_char": span["start_char"],
+        "end_char": span["end_char"],
+    }
+
+
 def _score_text_overlap(query: str, target: str) -> float:
     query_tokens = _token_set(query)
     target_tokens = _token_set(target)

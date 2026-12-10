@@ -542,6 +542,37 @@ body:has(.marking-page) {
   line-height: 1.45;
 }
 
+.assistant-thinking {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+
+.assistant-thinking-spinner {
+  width: 0.85rem;
+  height: 0.85rem;
+  flex: 0 0 auto;
+  border: 2px solid #cbd5e1;
+  border-top-color: #334155;
+  border-radius: 50%;
+  animation: assistant-spin 0.8s linear infinite;
+}
+
+@keyframes assistant-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .assistant-thinking-spinner {
+    animation: none;
+  }
+}
+
 .assistant-context-transition {
   display: flex;
   flex-direction: column;
