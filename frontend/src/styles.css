@@ -1822,10 +1822,24 @@ body:has(.marking-page) {
   z-index: 42;
 }
 
+.walkthrough-card-anchored {
+  right: auto;
+  bottom: auto;
+  transform: none;
+  overflow-y: auto;
+}
+
 .walkthrough-kicker {
   margin: 0 0 8px;
   font-size: 0.85rem;
   color: var(--muted);
+}
+
+.walkthrough-title {
+  margin: 0 0 8px;
+  font-size: 1.45rem;
+  font-weight: 700;
+  line-height: 1.25;
 }
 
 .walkthrough-card p {

@@ -157,7 +157,7 @@ export const WALKTHROUGH_STEPS = [
     "01.start",
     1,
     "Evidence linking",
-    "This interaction shows how to link a sentence in the student response to a mark-scheme criterion."
+    "The interactive system is built around evidence linking. You build a series of links that show how the student response matches the marking criteria. Once those links are in place, you move to level judgement for a holistic impression of the response, then submit a mark. We will start by making an evidence link. Press Start to begin."
   ),
   {
     id: "01.1",
@@ -192,7 +192,7 @@ export const WALKTHROUGH_STEPS = [
     "02.start",
     2,
     "Extend evidence",
-    "This interaction shows what happens when the highlighted evidence is only part of the point."
+    "If you do not highlight enough of the response to meet the criterion, the system looks at the surrounding text and suggests extending the highlight when that would make the match clearer. Press Start to begin."
   ),
   {
     id: "02.1",
@@ -245,13 +245,13 @@ export const WALKTHROUGH_STEPS = [
   intro(
     "03.start",
     3,
-    "Nuance",
-    "This interaction shows a nuance the VEA can explain without changing your link."
+    "Nuanced",
+    "If the virtual examiner assistant notices mark-scheme guidance or commentary that affects a linked piece of evidence, or that affects how a level should be applied, it gives you nuanced feedback. The judgement can still stand. Press Start to begin."
   ),
   {
     id: "03.1",
     interaction: 3,
-    title: "Nuance",
+    title: "Nuanced",
     instruction:
       "Highlight: “They also inhibit LH, preventing ovulation, so an egg is not released for fertilisation”.",
     select: SPANS.lhInhibition,
@@ -262,7 +262,7 @@ export const WALKTHROUGH_STEPS = [
   {
     id: "03.2",
     interaction: 3,
-    title: "Nuance",
+    title: "Nuanced",
     instruction: "Select the contraception LH criterion.",
     target: row(CRIT.contraLh),
     allow: [row(CRIT.contraLh)],
@@ -272,7 +272,7 @@ export const WALKTHROUGH_STEPS = [
   {
     id: "03.3",
     interaction: 3,
-    title: "Nuance",
+    title: "Nuanced",
     instruction: "Read the nuance, then click Explore to open the VEA’s explanation.",
     target: EVIDENCE_CARD,
     allow: ["[data-walkthrough='explore']"],
@@ -282,7 +282,7 @@ export const WALKTHROUGH_STEPS = [
   {
     id: "03.4",
     interaction: 3,
-    title: "Nuance",
+    title: "Nuanced",
     instruction: "Read the explanation in the assistant.",
     target: ".assistant-panel",
     allow: [],
@@ -292,7 +292,7 @@ export const WALKTHROUGH_STEPS = [
   summary(
     "03.end",
     3,
-    "Nuance",
+    "Nuanced",
     "You opened the VEA’s explanation of the nuance. The link itself stayed in place.",
     ".assistant-panel"
   ),
@@ -301,7 +301,7 @@ export const WALKTHROUGH_STEPS = [
     "04.start",
     4,
     "Re-anchor",
-    "This interaction shows a link the VEA asks you to re-anchor. You will make it, read why, then remove it."
+    "Re-anchor means explicit mark-scheme guidance conflicts with an evidence link, or with the level you are considering. The assistant asks you to check that guidance before you keep the link or the level. Press Start to begin."
   ),
   {
     id: "04.1",
@@ -371,7 +371,7 @@ export const WALKTHROUGH_STEPS = [
     "05.start",
     5,
     "Challenge",
-    "This interaction shows a link the VEA challenges. You will make it, read why, then remove it."
+    "A challenge means the highlighted text does not support the criterion you linked it to, or the coded evidence does not support the level you selected. The assistant asks you to look again. Press Start to begin."
   ),
   {
     id: "05.1",
@@ -440,10 +440,10 @@ export const WALKTHROUGH_STEPS = [
   {
     id: "06.start",
     interaction: 6,
-    title: "Conversational assistant",
+    title: "Conversational interaction",
     phase: "start",
     instruction:
-      "This interaction shows how to ask the assistant a question and follow a grounded reference back to the response.",
+      "This interaction shows how to ask the assistant a question and follow a grounded reference back to the response. Press Start to begin.",
     target: [".selectable-response", ".assistant-panel"],
     spotlight: "all",
     allow: [],
@@ -452,7 +452,7 @@ export const WALKTHROUGH_STEPS = [
   {
     id: "06.1",
     interaction: 6,
-    title: "Conversational assistant",
+    title: "Conversational interaction",
     instruction: "Close each previous assistant tab using the × on the tab.",
     target: [".selectable-response", ".assistant-panel"],
     spotlight: "all",
@@ -463,7 +463,7 @@ export const WALKTHROUGH_STEPS = [
   {
     id: "06.2",
     interaction: 6,
-    title: "Conversational assistant",
+    title: "Conversational interaction",
     instruction: "Click + to open a new chat.",
     target: [".selectable-response", ".assistant-panel"],
     spotlight: "all",
@@ -473,7 +473,7 @@ export const WALKTHROUGH_STEPS = [
   {
     id: "06.3",
     interaction: 6,
-    title: "Conversational assistant",
+    title: "Conversational interaction",
     instruction: `Type this question and send it: “${PRESCRIBED_QUESTION}”`,
     target: [".selectable-response", ".assistant-panel"],
     spotlight: "all",
@@ -485,38 +485,20 @@ export const WALKTHROUGH_STEPS = [
   {
     id: "06.4",
     interaction: 6,
-    title: "Conversational assistant",
-    instruction: "Click the grounded response reference to locate that evidence in the answer.",
+    title: "Conversational interaction",
+    instruction:
+      "Click the grounded response reference (in blue under the virtual examiner assistant's response) to locate that evidence in the answer.",
     target: [".selectable-response", ".assistant-panel"],
     spotlight: "all",
     allow: [".assistant-citation"],
     done: (state) => state.judgement.quotedSpan?.start_char === SPANS.lhOvulation.start,
   },
   {
-    id: "06.end",
-    interaction: 6,
-    title: "Conversational assistant",
-    phase: "end",
-    instruction:
-      "You asked the assistant a question and used its reference to locate the evidence in the response.",
-    target: [".selectable-response", ".assistant-panel"],
-    spotlight: "all",
-    allow: [],
-    done: "continue",
-  },
-
-  intro(
-    "07.start",
-    7,
-    "Additional coding",
-    "This interaction adds the LH ovulation evidence to the infertility criterion."
-  ),
-  {
     id: "07.1",
-    interaction: 7,
-    title: "Additional coding",
+    interaction: 6,
+    title: "Conversational interaction",
     instruction:
-      "Highlight: “LH can then stimulate ovulation, increasing the chance of an egg being fertilised”.",
+      "Now highlight that evidence and link it to the relevant mark-scheme criterion. Select: “LH can then stimulate ovulation, increasing the chance of an egg being fertilised”.",
     select: SPANS.lhOvulation,
     target: ".selectable-response",
     allow: [".selectable-response"],
@@ -524,8 +506,8 @@ export const WALKTHROUGH_STEPS = [
   },
   {
     id: "07.2",
-    interaction: 7,
-    title: "Additional coding",
+    interaction: 6,
+    title: "Conversational interaction",
     instruction: "Link it to the infertility LH / IVF criterion.",
     target: row(CRIT.infertLh),
     allow: [row(CRIT.infertLh)],
@@ -534,8 +516,8 @@ export const WALKTHROUGH_STEPS = [
   },
   summary(
     "07.end",
-    7,
-    "Additional coding",
+    6,
+    "Conversational interaction",
     "You linked the LH ovulation sentence. The evidence link column now shows that link.",
     row(CRIT.infertLh)
   ),

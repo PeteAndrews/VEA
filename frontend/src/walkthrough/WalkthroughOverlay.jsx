@@ -7,7 +7,6 @@ import { store } from "../store";
 import { setWalkthroughStep, walkthroughRuntime } from "./replay";
 import { captureInteractionCheckpoint, restoreInteractionCheckpoint } from "./checkpoint";
 import {
-  WALKTHROUGH_INTERACTION_COUNT,
   WALKTHROUGH_STEPS,
   selectionCloseEnough,
 } from "./steps";
@@ -107,6 +106,38 @@ function chooseCardClass(step, spotlightRects) {
   }, { name: spots[0].name, score: Infinity }).name;
 }
 
+function stylesEqual(current, next) {
+  if (!current || !next) return current === next;
+  return (
+    current.top === next.top &&
+    current.left === next.left &&
+    current.width === next.width &&
+    current.minHeight === next.minHeight &&
+    current.maxHeight === next.maxHeight
+  );
+}
+
+function candidateCardStyle(step) {
+  const panel = document.querySelector(".candidate-info-panel");
+  if (!panel) return null;
+  const rect = panel.getBoundingClientRect();
+  if (rect.width < 40 || rect.height < 20) return null;
+  let bottom = window.innerHeight - 12;
+  const mark = document.querySelector(".final-mark-panel");
+  const targets = Array.isArray(step?.target) ? step.target : [step?.target];
+  if (mark && targets.includes("#final-mark")) {
+    bottom = Math.min(bottom, mark.getBoundingClientRect().top - 8);
+  }
+  const room = Math.max(72, bottom - rect.top);
+  return {
+    top: rect.top,
+    left: rect.left,
+    width: rect.width,
+    minHeight: Math.min(rect.height, room),
+    maxHeight: room,
+  };
+}
+
 function continueLabel(step) {
   if (step.continueLabel) return step.continueLabel;
   if (step.phase === "start") return "Start";
@@ -122,6 +153,7 @@ export default function WalkthroughOverlay() {
   const [rects, setRects] = useState([]);
   const [marks, setMarks] = useState([]);
   const [viewport, setViewport] = useState({ width: window.innerWidth, height: window.innerHeight });
+  const [cardStyle, setCardStyle] = useState(null);
   const scrolledFor = useRef(null);
   const focusedFor = useRef(null);
   const checkpoints = useRef(new Map());
@@ -195,6 +227,10 @@ export default function WalkthroughOverlay() {
       const nextMarks = emphasizeRects(step);
       setRects((current) => (rectsEqual(current, nextRects) ? current : nextRects));
       setMarks((current) => (rectsEqual(current, nextMarks) ? current : nextMarks));
+      setCardStyle((current) => {
+        const nextStyle = candidateCardStyle(step);
+        return stylesEqual(current, nextStyle) ? current : nextStyle;
+      });
       const nextViewport = { width: window.innerWidth, height: window.innerHeight };
       setViewport((current) =>
         current.width === nextViewport.width && current.height === nextViewport.height ? current : nextViewport
@@ -308,13 +344,12 @@ export default function WalkthroughOverlay() {
         />
       ))}
       <section
-        className={`walkthrough-card ${cardClass}`}
+        className={`walkthrough-card${cardStyle ? " walkthrough-card-anchored" : ` ${cardClass}`}`}
+        style={cardStyle || undefined}
         onMouseDown={(event) => event.nativeEvent.stopPropagation()}
         onPointerDown={(event) => event.nativeEvent.stopPropagation()}
       >
-        <p className="walkthrough-kicker">
-          Interaction {step.interaction} of {WALKTHROUGH_INTERACTION_COUNT} · {step.title}
-        </p>
+        <h2 className="walkthrough-title">{step.title}</h2>
         <p>{step.instruction}</p>
         {hint ? <p className="walkthrough-hint">{hint}</p> : null}
         {!rects.length && step.done !== "continue" ? <p className="muted">Waiting for the VEA…</p> : null}

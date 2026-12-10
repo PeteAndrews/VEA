@@ -2,7 +2,7 @@ export default function CandidateInfoPanel({ response }) {
   if (!response) return null;
 
   return (
-    <section className="panel">
+    <section className="panel candidate-info-panel">
       <header className="panel-header">
         <h2>Candidate Info</h2>
       </header>
