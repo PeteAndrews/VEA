@@ -10,6 +10,7 @@ from typing import Any
 from app.level_classifier import LevelJudgementClassifier
 from app.level_context import (
     build_level_judgement_context,
+    counts_as_level_support,
     discover_uncoded_candidates,
     summarize_coded_evidence,
 )
@@ -77,7 +78,12 @@ def build_level_review_summary(
 ) -> dict[str, Any]:
     verdict = interpretation.get("verdict") or {}
     alignment = _alignment(verdict)
-    evidence_mapped = summarize_coded_evidence(context.get("coded_support") or [])
+    supporting_evidence = [
+        item
+        for item in context.get("coded_support") or []
+        if counts_as_level_support(item.get("jev_relation"))
+    ]
+    evidence_mapped = summarize_coded_evidence(supporting_evidence)
     needs_attention = _needs_attention(verdict, context.get("rule_coverage") or [])
 
     return {

@@ -11,7 +11,14 @@ from app.judgement import _criterion_display, level_context_view
 from app.views import _strip_display_text, levels_view
 
 LEVEL_GUIDANCE_RELATIONS = frozenset({"CONSTRAINS", "CLARIFIES", "REJECTS", "APPLIES_TO"})
+# Absent, SUPPORTS, and PARTIALLY_SUPPORTS still count. These verdicts do not.
+NON_SUPPORTING_JEV_RELATIONS = frozenset({"DOES_NOT_SUPPORT", "UNCERTAIN"})
 SNIPPET_LENGTH = 160
+
+
+def counts_as_level_support(jev_relation: str | None) -> bool:
+    """True when a kept link may satisfy a level requirement."""
+    return jev_relation not in NON_SUPPORTING_JEV_RELATIONS
 
 
 def _snippet(text: str, limit: int = SNIPPET_LENGTH) -> str:
@@ -21,7 +28,19 @@ def _snippet(text: str, limit: int = SNIPPET_LENGTH) -> str:
     return cleaned[: limit - 1] + "…"
 
 
-def build_rule_coverage(level_context: dict[str, Any]) -> list[dict[str, Any]]:
+def build_rule_coverage(
+    level_context: dict[str, Any],
+    coded_support: list[dict[str, Any]],
+) -> list[dict[str, Any]]:
+    """Mark a requirement satisfied only when a kept link still counts as support.
+
+    Examiner links stay in coding_ids. A link whose evidence check is
+    DOES_NOT_SUPPORT or UNCERTAIN does not satisfy the requirement.
+    """
+    support_by_coding = {
+        item["coding_id"]: counts_as_level_support(item.get("jev_relation"))
+        for item in coded_support
+    }
     coverage: list[dict[str, Any]] = []
     for item in level_context.get("required_criteria", []):
         coding_ids = list(item.get("coding_ids") or [])
@@ -31,7 +50,7 @@ def build_rule_coverage(level_context: dict[str, Any]) -> list[dict[str, Any]]:
                 "criterion_text": item["criterion_text"],
                 "rule_id": item.get("rule_id"),
                 "rule_text": item.get("rule_text"),
-                "satisfied": len(coding_ids) > 0,
+                "satisfied": any(support_by_coding.get(coding_id, False) for coding_id in coding_ids),
                 "coding_ids": coding_ids,
             }
         )
@@ -177,9 +196,9 @@ def build_level_judgement_context(
         if entry.get("level", 0) > 0
     ]
     evidence_interpretations = active_interpretations(ai_payload, judgement_state)
-    rule_coverage = build_rule_coverage(level_context)
     level_guidance = gather_level_guidance(graph_service, tentative.get("level_node_id"))
     coded_support = gather_coded_support(judgement_state, evidence_interpretations, graph_service)
+    rule_coverage = build_rule_coverage(level_context, coded_support)
     full_response = record.get("text") or ""
 
     return {
@@ -212,8 +231,10 @@ def build_level_judgement_context(
         ],
         "full_response": full_response,
         "response_note": (
-            "Full response is for holistic reading. Only examiner-coded spans in coded_support "
-            "count as mapped evidence."
+            "Full response is for holistic reading. Examiner-coded spans in coded_support are the "
+            "mapped links. A link counts as support only when jev_relation is absent, SUPPORTS, or "
+            "PARTIALLY_SUPPORTS. DOES_NOT_SUPPORT and UNCERTAIN stay visible with that verdict but "
+            "do not satisfy rule_coverage."
         ),
         "question": _question_text(graph_service),
         "judgement_fingerprint": judgement_fingerprint(judgement_state),

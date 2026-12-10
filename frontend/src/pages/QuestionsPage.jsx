@@ -12,6 +12,7 @@ function responseStatusLabel(status) {
 }
 
 function QuestionCard({ question, disabled, onContinue }) {
+  const sequenceLocked = Boolean(question.sequence_locked) && !question.progress.complete;
   return (
     <section className="assessment-card">
       <header>
@@ -33,11 +34,13 @@ function QuestionCard({ question, disabled, onContinue }) {
       </ul>
       {question.progress.complete ? (
         <p className="status-text">Question complete</p>
+      ) : sequenceLocked && !disabled ? (
+        <p className="muted">Complete the previous question first.</p>
       ) : (
         <button
           type="button"
           className="button-link"
-          disabled={disabled}
+          disabled={disabled || sequenceLocked}
           onClick={() => onContinue(question.assessment_id)}
         >
           {question.progress.completed_responses > 0 || question.progress.has_open_trial

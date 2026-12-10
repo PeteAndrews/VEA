@@ -11,6 +11,67 @@ function isLikertScale(item) {
   return item.options.every((option) => option.id === "prefer_not" || /^\d+$/.test(option.id));
 }
 
+function matrixBlocks(items) {
+  const blocks = [];
+  let current = null;
+  for (const item of items) {
+    if (item.kind === "section") {
+      current = { id: item.id, title: item.prompt, rows: [] };
+      blocks.push(current);
+      continue;
+    }
+    if (current && item.kind === "single") {
+      current.rows.push(item);
+    }
+  }
+  return blocks;
+}
+
+function FeatureMatrix({ form, answers, status, onAnswer }) {
+  const submitted = status === "submitted";
+  return matrixBlocks(form.items).map((block) => {
+    const columns = block.rows[0]?.options || [];
+    return (
+      <section key={block.id} className="questionnaire-matrix">
+        <h2 className="questionnaire-section">{block.title}</h2>
+        <div className="questionnaire-matrix-scroll">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col" />
+                {columns.map((option) => (
+                  <th key={option.id} scope="col">
+                    {option.label}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {block.rows.map((item) => (
+                <tr key={item.id}>
+                  <th scope="row">{item.prompt}</th>
+                  {item.options.map((option) => (
+                    <td key={option.id}>
+                      <input
+                        type="radio"
+                        name={item.id}
+                        checked={answers[item.id] === option.id}
+                        aria-label={`${item.prompt}: ${option.label}`}
+                        onChange={() => onAnswer(item.id, option.id)}
+                        disabled={submitted}
+                      />
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    );
+  });
+}
+
 function sliderBubbleLeft(value, min, max) {
   const ratio = max === min ? 0 : (value - min) / (max - min);
   const thumb = 16;
@@ -131,7 +192,10 @@ export default function QuestionnairePage() {
 
   return (
     <AppShell breadcrumb="Study > Questionnaire">
-      <form className="questionnaire-page" onSubmit={handleSubmit}>
+      <form
+        className={`questionnaire-page${form?.layout === "matrix" ? " questionnaire-page-matrix" : ""}`}
+        onSubmit={handleSubmit}
+      >
         {!form && !error ? <p>Loading questionnaire...</p> : null}
         {error ? <p className="error">{error}</p> : null}
         {form ? (
@@ -143,7 +207,14 @@ export default function QuestionnairePage() {
                 {reminder.text}
               </p>
             ))}
-            {form.items.map((item) =>
+            {form.layout === "matrix" ? (
+              <FeatureMatrix
+                form={form}
+                answers={answers}
+                status={status}
+                onAnswer={updateAnswer}
+              />
+            ) : form.items.map((item) => (
               item.kind === "section" ? (
                 <h2 key={item.id} className="questionnaire-section">
                   {item.prompt}
@@ -262,7 +333,7 @@ export default function QuestionnairePage() {
                 ) : null}
               </fieldset>
               )
-            )}
+            ))}
             {notice ? <p className="muted">{notice}</p> : null}
             {status !== "submitted" ? (
               <>

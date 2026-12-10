@@ -67,7 +67,8 @@ def compact_level_context_for_llm(context: dict[str, Any]) -> dict[str, Any]:
         },
         "note": (
             "Continue the level discussion. Mapped evidence and rule coverage are fixed inputs; "
-            "the examiner's tentative level is authoritative unless they change it."
+            "the examiner's tentative level is authoritative unless they change it. "
+            "Links with jev_relation DOES_NOT_SUPPORT or UNCERTAIN do not satisfy rule_coverage."
         ),
     }
 

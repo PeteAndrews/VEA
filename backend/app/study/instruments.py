@@ -407,6 +407,7 @@ def interactive_features_definition() -> dict[str, Any]:
         "key": VEA_FEATURE_KEY,
         "version": FORM_VERSION,
         "scope": "vea",
+        "layout": "matrix",
         "title": "Interactive Features Questionnaire",
         "introduction": (
             "Please now complete the following Likert scale responses for each of the "

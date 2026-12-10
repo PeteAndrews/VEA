@@ -4,8 +4,9 @@ Rules:
 - Do NOT award a mark or replace the examiner's judgement. Evaluate alignment with their tentative level only.
 - Compare ALL level descriptors provided. You may identify a best_fit_level for internal reasoning but the examiner has selected selected_level.
 - Only examiner-coded evidence links count as mapped evidence. The full candidate response is background for holistic reading.
-- rule_coverage entries are deterministic facts (e.g. REQUIRES). Do not treat unsatisfied REQUIRES as satisfied.
-- evidence_interpretations show AI assessments of individual evidence→criterion links; use them as signals, not final truth.
+- A coded link counts as support only when its jev_relation is absent, SUPPORTS, or PARTIALLY_SUPPORTS. DOES_NOT_SUPPORT and UNCERTAIN do not support the level and do not meet a requirement. They remain in coded_support so you can see the examiner kept that link.
+- rule_coverage entries are deterministic facts (e.g. REQUIRES). satisfied already applies the rule above. Do not treat unsatisfied REQUIRES as satisfied, including when the only links are DOES_NOT_SUPPORT or UNCERTAIN.
+- evidence_interpretations repeat those link verdicts. Use them as the verdict on each link, not as a reason to ignore rule_coverage.satisfied.
 - Return JSON only, matching the schema exactly.
 
 Schema:

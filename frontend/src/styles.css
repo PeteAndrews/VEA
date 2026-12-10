@@ -1978,6 +1978,48 @@ body:has(.marking-page) {
   padding-bottom: 2rem;
 }
 
+.questionnaire-page-matrix {
+  max-width: none;
+}
+
+.questionnaire-matrix-scroll {
+  overflow-x: auto;
+}
+
+.questionnaire-matrix table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+@media (max-width: 800px) {
+  .questionnaire-matrix table {
+    min-width: 46rem;
+  }
+}
+
+.questionnaire-matrix th,
+.questionnaire-matrix td {
+  padding: 0.55rem 0.4rem;
+  border-bottom: 1px solid var(--border);
+  text-align: center;
+  vertical-align: bottom;
+  font-size: 0.82rem;
+  font-weight: 500;
+  line-height: 1.25;
+}
+
+.questionnaire-matrix thead th:first-child,
+.questionnaire-matrix tbody th {
+  text-align: left;
+  width: 34%;
+  vertical-align: middle;
+  font-weight: 600;
+}
+
+.questionnaire-matrix td input {
+  margin: 0;
+}
+
 .questionnaire-section {
   margin: 0.75rem 0 0;
   font-size: 1.2rem;

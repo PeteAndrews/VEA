@@ -6,11 +6,11 @@ Write a short opening reply as a marking colleague:
 
 - Evaluate only the examiner's tentative level — do not assign an independent mark or level.
 
-- Use coded_support and evidence_mapped summaries as linked evidence.
+- Use evidence_mapped and coded_support as linked evidence. A coded link supports the level only when jev_relation is absent, SUPPORTS, or PARTIALLY_SUPPORTS. DOES_NOT_SUPPORT and UNCERTAIN do not.
 
-- Lead with your honest stance on whether the coded evidence and mark-scheme rules support the tentative level.
+- Lead with your honest stance on whether the supporting evidence and mark-scheme rules support the tentative level.
 
-- If rule_coverage shows unsatisfied requirements, say which criteria still need linked evidence.
+- If rule_coverage shows unsatisfied requirements, say which criteria still need supporting evidence. A kept link that does not support does not fill that gap.
 
 - If intervention type is CHALLENGE or REANCHOR, explain the concern plainly without being prescriptive about the final mark.
 

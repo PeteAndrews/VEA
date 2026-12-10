@@ -130,11 +130,11 @@ class StudyService:
         questions: list[dict[str, Any]],
     ) -> dict[str, Any]:
         items: list[dict[str, Any]] = []
-        all_complete = True
         for question in questions:
             item = self._question_list_item(participant["participant_id"], participant, question)
-            all_complete = all_complete and item["progress"]["complete"]
             items.append(item)
+        self._lock_question_sequence(items)
+        all_complete = bool(items) and all(item["progress"]["complete"] for item in items)
         missing = not items and self._practice_assessment_id(participant) is not None
         payload: dict[str, Any] = {
             "subject": participant["subject"],
@@ -175,6 +175,7 @@ class StudyService:
         all_complete = True
         for cond in condition_order:
             items = grouped.get(cond, [])
+            self._lock_question_sequence(items)
             marking_done = bool(items) and all(item["progress"]["complete"] for item in items)
             complete = marking_done and self._questionnaires_complete(participant, cond)
             all_complete = all_complete and complete
@@ -249,6 +250,7 @@ class StudyService:
         self._require_background(participant)
         self._require_condition_unlocked(participant, cond)
         self._require_walkthrough_for_condition(participant, cond)
+        self._require_previous_questions_complete(participant, question)
         result = next_or_resume_trial(
             self.store,
             self.judgement_store,
@@ -271,6 +273,9 @@ class StudyService:
         question_condition = self._condition_for_assessment(participant_id, trial["assessment_id"])
         self._require_background(participant)
         self._require_condition_unlocked(participant, question_condition)
+        assigned_question = self._assigned_question(participant_id, trial["assessment_id"])
+        if assigned_question is not None:
+            self._require_previous_questions_complete(participant, assigned_question)
         metadata = self._question_metadata(trial["assessment_id"], trial["artifact_version"])
         submission = self.store.get_submission(trial_id)
         payload: dict[str, Any] = {
@@ -295,6 +300,11 @@ class StudyService:
         participant = self.store.get_participant(participant_id)
         if participant is None:
             raise KeyError(participant_id)
+        trial = self.store.get_trial(trial_id)
+        if trial is not None and trial["participant_id"] == participant_id:
+            assigned_question = self._assigned_question(participant_id, trial["assessment_id"])
+            if assigned_question is not None:
+                self._require_previous_questions_complete(participant, assigned_question)
         outcome = submit_trial_mark(
             self.store,
             self.data_dir,
@@ -987,6 +997,62 @@ class StudyService:
         )
         if status["required"] and not status["completed"]:
             raise ValueError("Walkthrough required")
+
+    def _lock_question_sequence(self, items: list[dict[str, Any]]) -> None:
+        items.sort(key=lambda item: (item.get("question_order") or 0, item["assessment_id"]))
+        earlier_incomplete = False
+        for item in items:
+            item["sequence_locked"] = earlier_incomplete
+            if not item["progress"]["complete"]:
+                earlier_incomplete = True
+
+    def _assigned_question(self, participant_id: str, assessment_id: str) -> dict[str, Any] | None:
+        for question in self.store.list_participant_questions(participant_id):
+            if question["assessment_id"] == assessment_id:
+                return question
+        return None
+
+    def _question_sequence(
+        self,
+        participant: dict[str, Any],
+        question: dict[str, Any],
+    ) -> list[dict[str, Any]]:
+        questions = self._experimental_questions(
+            participant,
+            self.store.list_participant_questions(participant["participant_id"]),
+        )
+        entry = self._participant_config_entry(participant)
+        condition_order = (entry or {}).get("condition_order") or []
+        if len(condition_order) >= 2:
+            condition = question.get("condition") or condition_order[0]
+            questions = [
+                item
+                for item in questions
+                if (item.get("condition") or condition_order[0]) == condition
+            ]
+        return sorted(
+            questions,
+            key=lambda item: (item.get("question_order") or 0, item["assessment_id"]),
+        )
+
+    def _require_previous_questions_complete(
+        self,
+        participant: dict[str, Any],
+        question: dict[str, Any],
+    ) -> None:
+        for earlier in self._question_sequence(participant, question):
+            if earlier["assessment_id"] == question["assessment_id"]:
+                return
+            progress = question_progress(
+                self.store,
+                self.data_dir,
+                participant["participant_id"],
+                earlier["assessment_id"],
+                earlier["artifact_version"],
+                self._excluded_response_ids(participant),
+            )
+            if not progress["complete"]:
+                raise PermissionError("Complete the previous question before continuing")
 
     def _require_condition_unlocked(self, participant: dict[str, Any], question_condition: str) -> None:
         entry = self._participant_config_entry(participant)

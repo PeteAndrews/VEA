@@ -47,7 +47,9 @@ JEV_CHOICE_INSTRUCTIONS = (
     "You are evaluating whether the examiner's TENTATIVE level is supported. "
     "Do not assign an independent mark or level. "
     "Use rule_coverage as fixed deterministic facts — do not override unsatisfied REQUIRES. "
-    "Only coded_support counts as evidence; full_response is interpretive context only."
+    "Only coded_support counts as evidence; full_response is interpretive context only. "
+    "A coded link counts as support only when jev_relation is absent, SUPPORTS, or "
+    "PARTIALLY_SUPPORTS. DOES_NOT_SUPPORT and UNCERTAIN do not satisfy a requirement."
 )
 
 

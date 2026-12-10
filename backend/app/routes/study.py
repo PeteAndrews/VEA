@@ -256,6 +256,8 @@ def get_trial(trial_id: str, request: Request) -> dict:
         return study_service().get_trial(participant_id, trial_id)
     except KeyError:
         raise HTTPException(status_code=404, detail=f"Trial not found: {trial_id}") from None
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from None
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from None
 
