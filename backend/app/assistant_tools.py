@@ -323,6 +323,7 @@ class ToolRuntime:
             "evidence_text": (assessment.get("evidence") or {}).get("text"),
             "start_char": span.get("start_char"),
             "end_char": span.get("end_char"),
+            "needs_review": bool(jev.get("needs_review")),
         }
         if self.on_citations:
             self.on_citations(

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from copy import deepcopy
+import os
 from datetime import datetime, timezone
 from typing import Any
 
@@ -19,6 +19,68 @@ from app.assistant_tools import ToolRuntime, tool_schemas
 
 MAX_TOOL_ROUNDS = 4
 MAX_TOOL_CALLS = 8
+EVIDENCE_CHECK_TOOLS = frozenset({"find_support", "assess_link"})
+EVIDENCE_RELATIONS = frozenset(
+    {"SUPPORTS", "PARTIALLY_SUPPORTS", "DOES_NOT_SUPPORT", "UNCERTAIN"}
+)
+
+
+def fast_evidence_reply_enabled() -> bool:
+    """On unless VEA_FAST_EVIDENCE_REPLY is 0, false, off, or no."""
+    value = os.environ.get("VEA_FAST_EVIDENCE_REPLY", "1").strip().lower()
+    return value in {"1", "true", "yes", "on"}
+
+
+def _quoted(text: str) -> str:
+    return "“" + " ".join(text.split()) + "”"
+
+
+def evidence_reply_from_tool_result(result: dict[str, Any]) -> str | None:
+    """Examiner sentence from one JEV check, or None when the model should write it."""
+    if not isinstance(result, dict) or result.get("error"):
+        return None
+    if "span" in result and result.get("span") is None:
+        return None
+    assessment = result.get("assessment")
+    if not isinstance(assessment, dict) or assessment.get("error") or assessment.get("needs_review"):
+        return None
+    relation = assessment.get("relation")
+    evidence = assessment.get("evidence_text")
+    criterion = assessment.get("criterion_text")
+    if relation not in EVIDENCE_RELATIONS:
+        return None
+    if not isinstance(evidence, str) or not evidence.strip():
+        return None
+    if not isinstance(criterion, str) or not criterion.strip():
+        return None
+    evidence_q = _quoted(evidence)
+    criterion_q = _quoted(criterion)
+    if relation == "SUPPORTS":
+        return f"{evidence_q} supports the criterion {criterion_q}."
+    if relation == "PARTIALLY_SUPPORTS":
+        return (
+            f"{evidence_q} is relevant to {criterion_q}, but only partly supports it. "
+            "Something required is missing or unclear."
+        )
+    if relation == "DOES_NOT_SUPPORT":
+        return f"{evidence_q} does not support the criterion {criterion_q}."
+    return (
+        f"It is uncertain whether {evidence_q} supports {criterion_q}. "
+        "This check could not decide reliably."
+    )
+
+
+def straight_evidence_reply(tool_trace: list[dict[str, Any]], rounds: int) -> str | None:
+    """Reply for one completed evidence check on the first tool round."""
+    if not fast_evidence_reply_enabled() or rounds != 1 or len(tool_trace) != 1:
+        return None
+    entry = tool_trace[0]
+    if entry.get("name") not in EVIDENCE_CHECK_TOOLS or entry.get("error"):
+        return None
+    result = entry.get("result")
+    if not isinstance(result, dict):
+        return None
+    return evidence_reply_from_tool_result(result)
 
 
 def _utc_now() -> str:
@@ -112,6 +174,7 @@ def run_assistant_turn(
 
     tools = tool_schemas()
     assistant_text = ""
+    fast_evidence_reply = False
     while rounds < MAX_TOOL_ROUNDS and tool_calls < MAX_TOOL_CALLS:
         rounds += 1
         response = llm.respond_with_tools(
@@ -166,6 +229,11 @@ def run_assistant_turn(
                     "output": json.dumps(result),
                 }
             )
+        reply = straight_evidence_reply(tool_trace, rounds)
+        if reply:
+            assistant_text = reply
+            fast_evidence_reply = True
+            break
 
     if not assistant_text:
         final = llm.respond_with_tools(
@@ -185,6 +253,7 @@ def run_assistant_turn(
         "pending_created": pending_created,
         "pending_resolved": pending_resolved,
         "model": getattr(llm, "model", getattr(llm, "name", "unknown")),
+        "fast_evidence_reply": fast_evidence_reply,
     }
     active_context["last_trace"] = trace
 
