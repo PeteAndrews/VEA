@@ -93,58 +93,67 @@ export default function QuestionnairePage() {
   const answersRef = useRef(answers);
   const dirty = useRef(false);
   const saveQueue = useRef(Promise.resolve());
+  const saveScheduled = useRef(false);
   const pageToken = useRef(0);
   answersRef.current = answers;
 
   function flushSave() {
+    if (saveScheduled.current) return saveQueue.current;
     if (!dirty.current) return saveQueue.current;
-    dirty.current = false;
+    saveScheduled.current = true;
     const token = pageToken.current;
     const pageKey = key;
     const pageScope = scope;
     saveQueue.current = saveQueue.current
       .catch(() => {})
       .then(async () => {
-        if (token !== pageToken.current) return null;
-        const snapshot = answersRef.current;
-        let attempt = 0;
-        while (attempt < 2) {
-          try {
-            const saved = await saveQuestionnaireDraft(pageKey, pageScope, snapshot, updatedAt.current);
-            if (token !== pageToken.current) return saved;
-            updatedAt.current = saved.updated_at || updatedAt.current;
-            if (answersRef.current !== snapshot) {
-              dirty.current = true;
-              return flushSave();
-            }
-            setError("");
-            return saved;
-          } catch (err) {
-            if (token !== pageToken.current) return null;
-            if (String(err.message).includes("updated elsewhere") && attempt === 0) {
-              const fresh = await fetchQuestionnaire(pageKey, pageScope);
-              if (token !== pageToken.current) return null;
-              updatedAt.current = fresh.updated_at || null;
-              if (fresh.status === "submitted") {
-                skipSave.current = true;
-                setAnswers(fresh.answers || {});
-                setStatus("submitted");
-                setNotice("This questionnaire has already been submitted.");
-                return fresh;
+        try {
+          let last = null;
+          while (dirty.current && token === pageToken.current) {
+            dirty.current = false;
+            const snapshot = answersRef.current;
+            let attempt = 0;
+            let saved = null;
+            while (attempt < 2) {
+              try {
+                saved = await saveQuestionnaireDraft(pageKey, pageScope, snapshot, updatedAt.current);
+                break;
+              } catch (err) {
+                if (token !== pageToken.current) return null;
+                if (String(err.message).includes("updated elsewhere") && attempt === 0) {
+                  const fresh = await fetchQuestionnaire(pageKey, pageScope);
+                  if (token !== pageToken.current) return null;
+                  updatedAt.current = fresh.updated_at || null;
+                  if (fresh.status === "submitted") {
+                    skipSave.current = true;
+                    dirty.current = false;
+                    setAnswers(fresh.answers || {});
+                    setStatus("submitted");
+                    setNotice("This questionnaire has already been submitted.");
+                    return fresh;
+                  }
+                  attempt += 1;
+                  continue;
+                }
+                dirty.current = true;
+                setError(
+                  String(err.message).includes("updated elsewhere")
+                    ? "Could not save just then. Your answers are still here."
+                    : err.message
+                );
+                return null;
               }
-              attempt += 1;
-              continue;
             }
-            dirty.current = true;
-            setError(
-              String(err.message).includes("updated elsewhere")
-                ? "Could not save just then. Your answers are still here."
-                : err.message
-            );
-            return null;
+            if (token !== pageToken.current) return saved;
+            if (saved) updatedAt.current = saved.updated_at || updatedAt.current;
+            if (answersRef.current !== snapshot) dirty.current = true;
+            else setError("");
+            last = saved;
           }
+          return last;
+        } finally {
+          saveScheduled.current = false;
         }
-        return null;
       });
     return saveQueue.current;
   }
