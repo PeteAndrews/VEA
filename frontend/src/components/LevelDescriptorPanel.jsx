@@ -52,8 +52,14 @@ export default function LevelDescriptorPanel({ assessmentId, candidateId, levels
     <section className="panel panel-wide level-descriptor-panel">
       <header className="panel-header">
         <h2>Level Descriptor</h2>
-        <span className="muted">Click a level to set tentative mark band</span>
-        {checking ? <span className="checking-dot" title="Checking level" /> : null}
+        {checking ? (
+          <span className="muted level-checking-label">
+            <span className="checking-dot" aria-hidden="true" />
+            Checking level…
+          </span>
+        ) : (
+          <span className="muted">Click a level to set tentative mark band</span>
+        )}
       </header>
       <div className="panel-body level-grid">
         {levels.map((level) => {

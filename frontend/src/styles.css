@@ -1415,6 +1415,12 @@ body:has(.marking-page) {
   animation: pulse 1s ease-in-out infinite;
 }
 
+.level-checking-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
 .level-review-panel .level-review-header {
   display: flex;
   align-items: center;

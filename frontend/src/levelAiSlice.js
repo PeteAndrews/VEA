@@ -1,6 +1,7 @@
 import { createAsyncThunk, createSlice } from "@reduxjs/toolkit";
 import { getAiInterpretations, runLevelAiCheck, updateAiInterpretation } from "./api";
 import { launchAssistant } from "./conversationSlice";
+import { setTentativeLevel } from "./judgementSlice";
 import { restoreWalkthroughCheckpoint } from "./walkthrough/checkpointAction";
 import { selectInteractionStage } from "./stage";
 
@@ -88,6 +89,7 @@ const levelAiSlice = createSlice({
       })
       .addCase(loadLevelAiInterpretation.fulfilled, (state, action) => {
         state.status = "succeeded";
+        if (state.checking) return;
         state.interpretation = action.payload;
         if (action.payload?.status === "pending") {
           state.activeCard = true;
@@ -104,6 +106,9 @@ const levelAiSlice = createSlice({
         state.error = null;
       })
       .addCase(runLevelCheck.fulfilled, (state, action) => {
+        if (state.checkingLevel != null && action.payload?.level !== state.checkingLevel) {
+          return;
+        }
         state.checking = false;
         state.interpretation = action.payload;
         if (action.payload.status === "error") {
@@ -119,6 +124,28 @@ const levelAiSlice = createSlice({
         if (action.payload?.stale) return;
         state.checking = false;
         state.error = action.error.message;
+      });
+
+    builder
+      .addCase(setTentativeLevel.pending, (state, action) => {
+        if (action.meta.arg.level == null) {
+          state.checkToken = (state.checkToken || 0) + 1;
+          state.checkingLevel = null;
+          state.interpretation = null;
+          state.activeCard = false;
+          state.checking = false;
+          state.error = null;
+          return;
+        }
+        state.checkToken = (state.checkToken || 0) + 1;
+        state.checkingLevel = action.meta.arg.level;
+        state.interpretation = null;
+        state.activeCard = false;
+        state.error = null;
+        state.checking = true;
+      })
+      .addCase(setTentativeLevel.rejected, (state) => {
+        state.checking = false;
       });
 
     builder.addCase(setLevelInterventionStatus.fulfilled, (state, action) => {

@@ -14,7 +14,8 @@ export default function LevelReviewPanel({ assessmentId, candidateId, levelConte
 
   if (!levelContext) return null;
 
-  const summary = interpretation?.level === level ? interpretation.summary : null;
+  const summary =
+    !checking && interpretation?.level === level ? interpretation.summary : null;
   const canVerify = Boolean(summary && interpretation?.id && interpretation?.verdict);
 
   function handleVerify() {
@@ -41,16 +42,22 @@ export default function LevelReviewPanel({ assessmentId, candidateId, levelConte
       </header>
 
       <div className="panel-body level-review-body">
-        <p className="level-review-descriptor">{summary?.descriptor_text || levelContext.text}</p>
+        {checking ? (
+          <p className="muted level-checking-label">
+            <span className="checking-dot" aria-hidden="true" />
+            Checking this level…
+          </p>
+        ) : null}
+        {!checking ? (
+          <p className="level-review-descriptor">{summary?.descriptor_text || levelContext.text}</p>
+        ) : null}
 
         {summary ? (
           <p className="level-review-status">
             <span className="level-review-status-label">AI check:</span>{" "}
             {summary.ai_check_label}
           </p>
-        ) : checking ? (
-          <p className="muted">Running level check…</p>
-        ) : interpretation?.level === level && interpretation?.status === "error" ? (
+        ) : !checking && interpretation?.level === level && interpretation?.status === "error" ? (
           <p className="error">
             Level check failed: {interpretation.error || "Could not run the level AI check."}
           </p>

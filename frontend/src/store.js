@@ -15,7 +15,6 @@ import judgementReducer, {
   updateCodingSpan,
 } from "./judgementSlice";
 import levelAiReducer, {
-  beginLevelCheck,
   clearLevelInterpretation,
   runLevelCheck,
 } from "./levelAiSlice";
@@ -37,11 +36,6 @@ listenerMiddleware.startListening({
   effect: async (action, listenerApi) => {
     if (setTentativeLevel.pending.match(action)) {
       listenerApi.cancelActiveListeners();
-      if (action.meta.arg.level == null) {
-        listenerApi.dispatch(clearLevelInterpretation());
-      } else {
-        listenerApi.dispatch(beginLevelCheck(action.meta.arg.level));
-      }
       return;
     }
 
