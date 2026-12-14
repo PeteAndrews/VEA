@@ -14,13 +14,18 @@ export const loadLevelAiInterpretation = createAsyncThunk(
 
 export const runLevelCheck = createAsyncThunk(
   "levelAi/runCheck",
-  async ({ markingSessionId, assessmentId, candidateId }, { getState }) => {
+  async ({ markingSessionId, assessmentId, candidateId }, { getState, rejectWithValue }) => {
+    const token = getState().levelAi.checkToken || 0;
     const stage = selectInteractionStage(getState());
     const lastAction = getState().judgement.lastAction;
-    return runLevelAiCheck(markingSessionId, assessmentId, candidateId, {
+    const payload = await runLevelAiCheck(markingSessionId, assessmentId, candidateId, {
       stage,
       last_action: lastAction,
     });
+    if ((getState().levelAi.checkToken || 0) !== token) {
+      return rejectWithValue({ stale: true });
+    }
+    return payload;
   }
 );
 
@@ -35,6 +40,8 @@ const levelAiSlice = createSlice({
   initialState: {
     interpretation: null,
     checking: false,
+    checkingLevel: null,
+    checkToken: 0,
     activeCard: false,
     status: "idle",
     error: null,
@@ -46,13 +53,25 @@ const levelAiSlice = createSlice({
     clearLevelInterventionCard(state) {
       state.activeCard = false;
     },
+    beginLevelCheck(state, action) {
+      state.checkToken = (state.checkToken || 0) + 1;
+      state.checkingLevel = action.payload;
+      state.interpretation = null;
+      state.activeCard = false;
+      state.error = null;
+      state.checking = true;
+    },
     clearLevelInterpretation(state) {
+      state.checkToken = (state.checkToken || 0) + 1;
+      state.checkingLevel = null;
       state.interpretation = null;
       state.activeCard = false;
       state.checking = false;
       state.error = null;
     },
     resetLevelAi(state) {
+      state.checkToken = (state.checkToken || 0) + 1;
+      state.checkingLevel = null;
       state.interpretation = null;
       state.checking = false;
       state.activeCard = false;
@@ -97,6 +116,7 @@ const levelAiSlice = createSlice({
         }
       })
       .addCase(runLevelCheck.rejected, (state, action) => {
+        if (action.payload?.stale) return;
         state.checking = false;
         state.error = action.error.message;
       });
@@ -121,6 +141,7 @@ const levelAiSlice = createSlice({
 export const {
   showLevelInterventionCard,
   clearLevelInterventionCard,
+  beginLevelCheck,
   clearLevelInterpretation,
   resetLevelAi,
 } = levelAiSlice.actions;

@@ -15,6 +15,7 @@ import judgementReducer, {
   updateCodingSpan,
 } from "./judgementSlice";
 import levelAiReducer, {
+  beginLevelCheck,
   clearLevelInterpretation,
   runLevelCheck,
 } from "./levelAiSlice";
@@ -25,6 +26,8 @@ const listenerMiddleware = createListenerMiddleware();
 
 listenerMiddleware.startListening({
   matcher: isAnyOf(
+    setTentativeLevel.pending,
+    setTentativeLevel.rejected,
     setTentativeLevel.fulfilled,
     createCoding.fulfilled,
     updateCodingCriterion.fulfilled,
@@ -32,7 +35,23 @@ listenerMiddleware.startListening({
     removeCoding.fulfilled
   ),
   effect: async (action, listenerApi) => {
-    if (action.type === setTentativeLevel.fulfilled.type) {
+    if (setTentativeLevel.pending.match(action)) {
+      listenerApi.cancelActiveListeners();
+      if (action.meta.arg.level == null) {
+        listenerApi.dispatch(clearLevelInterpretation());
+      } else {
+        listenerApi.dispatch(beginLevelCheck(action.meta.arg.level));
+      }
+      return;
+    }
+
+    if (setTentativeLevel.rejected.match(action)) {
+      listenerApi.cancelActiveListeners();
+      listenerApi.dispatch(clearLevelInterpretation());
+      return;
+    }
+
+    if (setTentativeLevel.fulfilled.match(action)) {
       const tentativeLevel = action.payload.tentative_level;
       const { markingSessionId } = listenerApi.getState().auth;
       const { selectedAssessmentId, selectedCandidateId } = listenerApi.getState().marking;
@@ -41,10 +60,14 @@ listenerMiddleware.startListening({
         return;
       }
       if (!markingSessionId || !selectedAssessmentId || !selectedCandidateId) {
+        listenerApi.dispatch(clearLevelInterpretation());
         return;
       }
       listenerApi.cancelActiveListeners();
       await listenerApi.delay(300);
+      if (listenerApi.getState().judgement.tentativeLevel?.level !== tentativeLevel.level) {
+        return;
+      }
       listenerApi.dispatch(
         runLevelCheck({
           markingSessionId,

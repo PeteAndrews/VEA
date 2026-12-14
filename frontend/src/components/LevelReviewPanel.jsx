@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import { launchAssistant } from "../conversationSlice";
 export default function LevelReviewPanel({ assessmentId, candidateId, levelContext }) {
@@ -6,12 +6,16 @@ export default function LevelReviewPanel({ assessmentId, candidateId, levelConte
   const { markingSessionId } = useSelector((state) => state.auth);
   const { interpretation, checking } = useSelector((state) => state.levelAi);
   const [showMappedEvidence, setShowMappedEvidence] = useState(false);
+  const level = levelContext?.level;
+
+  useEffect(() => {
+    setShowMappedEvidence(false);
+  }, [level]);
 
   if (!levelContext) return null;
 
-  const summary = interpretation?.summary;
-  const level = levelContext.level;
-  const canVerify = Boolean(interpretation?.id && interpretation?.verdict);
+  const summary = interpretation?.level === level ? interpretation.summary : null;
+  const canVerify = Boolean(summary && interpretation?.id && interpretation?.verdict);
 
   function handleVerify() {
     if (!canVerify) return;
@@ -46,7 +50,7 @@ export default function LevelReviewPanel({ assessmentId, candidateId, levelConte
           </p>
         ) : checking ? (
           <p className="muted">Running level check…</p>
-        ) : interpretation?.status === "error" ? (
+        ) : interpretation?.level === level && interpretation?.status === "error" ? (
           <p className="error">
             Level check failed: {interpretation.error || "Could not run the level AI check."}
           </p>
