@@ -153,11 +153,28 @@ function summary(id, interaction, title, instruction, target) {
 }
 
 export const WALKTHROUGH_STEPS = [
+  {
+    id: "00.overview",
+    interaction: 0,
+    title: "How this marking task works",
+    phase: "start",
+    center: true,
+    paragraphs: [
+      "You highlight part of the response and link it to a mark-scheme point.",
+      "Those links are the evidence you and the assistant look at together.",
+      "When the links are in place, you choose the level that best fits the whole response, then a mark in that band.",
+    ],
+    instruction:
+      "You highlight part of the response and link it to a mark-scheme point. Those links are the evidence you and the assistant look at together. When the links are in place, you choose the level that best fits the whole response, then a mark in that band.",
+    target: null,
+    allow: [],
+    done: "continue",
+  },
   intro(
     "01.start",
     1,
     "Evidence linking",
-    "The interactive system is built around evidence linking. You build a series of links that show how the student response matches the marking criteria. Once those links are in place, you move to level judgement for a holistic impression of the response, then submit a mark. We will start by making an evidence link. Press Start to begin."
+    "Press Start to make the first evidence link."
   ),
   {
     id: "01.1",

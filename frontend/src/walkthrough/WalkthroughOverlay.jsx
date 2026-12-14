@@ -233,7 +233,7 @@ export default function WalkthroughOverlay() {
       setRects((current) => (rectsEqual(current, nextRects) ? current : nextRects));
       setMarks((current) => (rectsEqual(current, nextMarks) ? current : nextMarks));
       setCardStyle((current) => {
-        const nextStyle = candidateCardStyle(step);
+        const nextStyle = step.center ? null : candidateCardStyle(step);
         return stylesEqual(current, nextStyle) ? current : nextStyle;
       });
       const nextViewport = { width: window.innerWidth, height: window.innerHeight };
@@ -302,7 +302,7 @@ export default function WalkthroughOverlay() {
     }
   }
 
-  const cardClass = chooseCardClass(step, rects);
+  const cardClass = step.center ? "walkthrough-card-center" : chooseCardClass(step, rects);
 
   return (
     <div className="walkthrough-layer">
@@ -355,7 +355,11 @@ export default function WalkthroughOverlay() {
         onPointerDown={(event) => event.nativeEvent.stopPropagation()}
       >
         <h2 className="walkthrough-title">{step.title}</h2>
-        <p>{step.instruction}</p>
+        {step.paragraphs?.length ? (
+          step.paragraphs.map((paragraph) => <p key={paragraph}>{paragraph}</p>)
+        ) : (
+          <p>{step.instruction}</p>
+        )}
         {hint ? <p className="walkthrough-hint">{hint}</p> : null}
         {!rects.length && step.done !== "continue" ? <p className="muted">Waiting for the VEA…</p> : null}
         <div className="walkthrough-card-actions">
@@ -364,9 +368,11 @@ export default function WalkthroughOverlay() {
               {continueLabel(step)}
             </button>
           ) : null}
-          <button type="button" className="button-secondary" onClick={restartInteraction} disabled={restarting}>
-            {restarting ? "Restarting..." : "Restart"}
-          </button>
+          {step.center ? null : (
+            <button type="button" className="button-secondary" onClick={restartInteraction} disabled={restarting}>
+              {restarting ? "Restarting..." : "Restart"}
+            </button>
+          )}
         </div>
       </section>
     </div>
