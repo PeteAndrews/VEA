@@ -91,23 +91,82 @@ export default function QuestionnairePage() {
   const updatedAt = useRef(null);
   const skipSave = useRef(true);
   const answersRef = useRef(answers);
+  const dirty = useRef(false);
+  const saveQueue = useRef(Promise.resolve());
+  const pageToken = useRef(0);
   answersRef.current = answers;
+
+  function flushSave() {
+    if (!dirty.current) return saveQueue.current;
+    dirty.current = false;
+    const token = pageToken.current;
+    const pageKey = key;
+    const pageScope = scope;
+    saveQueue.current = saveQueue.current
+      .catch(() => {})
+      .then(async () => {
+        if (token !== pageToken.current) return null;
+        const snapshot = answersRef.current;
+        let attempt = 0;
+        while (attempt < 2) {
+          try {
+            const saved = await saveQuestionnaireDraft(pageKey, pageScope, snapshot, updatedAt.current);
+            if (token !== pageToken.current) return saved;
+            updatedAt.current = saved.updated_at || updatedAt.current;
+            if (answersRef.current !== snapshot) {
+              dirty.current = true;
+              return flushSave();
+            }
+            setError("");
+            return saved;
+          } catch (err) {
+            if (token !== pageToken.current) return null;
+            if (String(err.message).includes("updated elsewhere") && attempt === 0) {
+              const fresh = await fetchQuestionnaire(pageKey, pageScope);
+              if (token !== pageToken.current) return null;
+              updatedAt.current = fresh.updated_at || null;
+              if (fresh.status === "submitted") {
+                skipSave.current = true;
+                setAnswers(fresh.answers || {});
+                setStatus("submitted");
+                setNotice("This questionnaire has already been submitted.");
+                return fresh;
+              }
+              attempt += 1;
+              continue;
+            }
+            dirty.current = true;
+            setError(
+              String(err.message).includes("updated elsewhere")
+                ? "Could not save just then. Your answers are still here."
+                : err.message
+            );
+            return null;
+          }
+        }
+        return null;
+      });
+    return saveQueue.current;
+  }
 
   useEffect(() => {
     let cancelled = false;
+    const token = pageToken.current + 1;
+    pageToken.current = token;
     skipSave.current = true;
+    dirty.current = false;
     setForm(null);
     setError("");
     fetchQuestionnaire(key, scope)
       .then((payload) => {
-        if (cancelled) return;
+        if (cancelled || token !== pageToken.current) return;
         updatedAt.current = payload.updated_at || null;
         setForm(payload.form);
         setAnswers(payload.answers || {});
         setStatus(payload.status || "new");
       })
       .catch((err) => {
-        if (!cancelled) setError(err.message);
+        if (!cancelled && token === pageToken.current) setError(err.message);
       });
     return () => {
       cancelled = true;
@@ -120,24 +179,9 @@ export default function QuestionnairePage() {
       skipSave.current = false;
       return undefined;
     }
+    dirty.current = true;
     const handle = setTimeout(() => {
-      saveQuestionnaireDraft(key, scope, answersRef.current, updatedAt.current)
-        .then((saved) => {
-          updatedAt.current = saved.updated_at || updatedAt.current;
-          setError("");
-        })
-        .catch(async (err) => {
-          if (String(err.message).includes("updated elsewhere")) {
-            const fresh = await fetchQuestionnaire(key, scope);
-            updatedAt.current = fresh.updated_at || null;
-            skipSave.current = true;
-            setAnswers(fresh.answers || {});
-            setStatus(fresh.status || "new");
-            setNotice("Loaded the latest saved answers");
-            return;
-          }
-          setError(err.message);
-        });
+      flushSave();
     }, 700);
     return () => clearTimeout(handle);
   }, [answers, form, key, scope, status]);
@@ -173,18 +217,34 @@ export default function QuestionnairePage() {
     setSubmitting(true);
     setError("");
     try {
-      const result = await submitQuestionnaire(key, scope, answers, updatedAt.current);
+      dirty.current = true;
+      await flushSave();
+      let result;
+      try {
+        result = await submitQuestionnaire(key, scope, answersRef.current, updatedAt.current);
+      } catch (err) {
+        if (!String(err.message).includes("updated elsewhere")) throw err;
+        const fresh = await fetchQuestionnaire(key, scope);
+        if (fresh.status === "submitted") {
+          skipSave.current = true;
+          setAnswers(fresh.answers || {});
+          setStatus("submitted");
+          setNotice("This questionnaire has already been submitted.");
+          return;
+        }
+        updatedAt.current = fresh.updated_at || null;
+        dirty.current = true;
+        await flushSave();
+        result = await submitQuestionnaire(key, scope, answersRef.current, updatedAt.current);
+      }
       dispatch(applyStudyProgress(result.progress));
       navigate(result.progress?.next?.route || "/questions", { replace: true });
     } catch (err) {
-      if (String(err.message).includes("updated elsewhere")) {
-        const fresh = await fetchQuestionnaire(key, scope);
-        updatedAt.current = fresh.updated_at || null;
-        skipSave.current = true;
-        setAnswers(fresh.answers || {});
-        setStatus(fresh.status || "new");
-      }
-      setError(err.message);
+      setError(
+        String(err.message).includes("updated elsewhere")
+          ? "Could not submit just then. Your answers are still here — press Submit again."
+          : err.message
+      );
     } finally {
       setSubmitting(false);
     }

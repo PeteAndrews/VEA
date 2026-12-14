@@ -180,6 +180,12 @@ export default function ExaminerAssistantPanel({ assessmentId, candidateId }) {
     );
   }
 
+  function handleComposerKeyDown(event) {
+    if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
+    event.preventDefault();
+    handleSend(event);
+  }
+
   return (
     <aside className={`assistant-panel panel${collapsed ? " collapsed" : ""}`}>
       <div className="assistant-panel-header">
@@ -282,6 +288,7 @@ export default function ExaminerAssistantPanel({ assessmentId, candidateId }) {
                 placeholder="Ask about the response, mark scheme, or a link..."
                 disabled={!markingSessionId || !activeContextId || isBusy}
                 onChange={handleDraftChange}
+                onKeyDown={handleComposerKeyDown}
               />
               <button
                 type="submit"

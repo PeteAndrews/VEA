@@ -122,19 +122,24 @@ function candidateCardStyle(step) {
   if (!panel) return null;
   const rect = panel.getBoundingClientRect();
   if (rect.width < 40 || rect.height < 20) return null;
-  let bottom = window.innerHeight - 12;
+  const margin = 12;
+  const top = Math.max(margin, Math.min(rect.top, window.innerHeight - 160));
+  let bottom = window.innerHeight - margin;
   const mark = document.querySelector(".final-mark-panel");
   const targets = Array.isArray(step?.target) ? step.target : [step?.target];
   if (mark && targets.includes("#final-mark")) {
     bottom = Math.min(bottom, mark.getBoundingClientRect().top - 8);
   }
-  const room = Math.max(72, bottom - rect.top);
+  if (bottom < top + 120) bottom = Math.min(window.innerHeight - margin, top + 280);
+  const maxHeight = Math.max(120, bottom - top);
+  const left = Math.max(margin, Math.min(rect.left, window.innerWidth - margin - 160));
+  const width = Math.max(160, Math.min(rect.width, window.innerWidth - left - margin));
   return {
-    top: rect.top,
-    left: rect.left,
-    width: rect.width,
-    minHeight: Math.min(rect.height, room),
-    maxHeight: room,
+    top,
+    left,
+    width,
+    minHeight: Math.min(rect.height, maxHeight),
+    maxHeight,
   };
 }
 

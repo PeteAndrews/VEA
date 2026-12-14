@@ -1,0 +1,15 @@
+{
+  "schema_version": "1.0",
+  "study_id": "stage5b-smoke",
+  "label": "Stage 5B authenticated smoke (non-production)",
+  "condition_profiles": {
+    "vea": "vea_marking",
+    "control": "control_placeholder",
+    "baseline": "control_placeholder"
+  },
+  "subjects": {
+    "biology": {
+      "assessment_order": ["B-JUN24-84612H-09_1"]
+    }
+  }
+}
