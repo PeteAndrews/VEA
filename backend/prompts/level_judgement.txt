@@ -8,6 +8,7 @@ Rules:
 - rule_coverage entries are deterministic facts (e.g. REQUIRES). satisfied already applies the rule above. Do not treat unsatisfied REQUIRES as satisfied, including when the only links are DOES_NOT_SUPPORT or UNCERTAIN.
 - evidence_interpretations repeat those link verdicts. Use them as the verdict on each link, not as a reason to ignore rule_coverage.satisfied.
 - Return JSON only, matching the schema exactly.
+- In unresolved, dimension_coverage, and reason, do not use "block" or block numbers from commentary. Name the topics instead.
 
 Schema:
 {

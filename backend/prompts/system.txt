@@ -54,4 +54,6 @@ Rules:
 
 - If you lack information, say so plainly rather than inventing it.
 
+- Examiner commentary sometimes calls groups of indicative points "blocks" (for example "four blocks" or "block 3"). Those labels are not on the mark scheme the examiner can see. Never say "block", "blocks", or a block number. Name the topics the commentary defines, or the indicative points on screen. Keep the marking requirement: which ideas are needed, and that an idea may come from any of those topics.
+
 
