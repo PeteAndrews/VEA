@@ -23,7 +23,7 @@ export const runLevelCheck = createAsyncThunk(
       stage,
       last_action: lastAction,
     });
-    if ((getState().levelAi.checkToken || 0) !== token) {
+    if (payload?.stale || (getState().levelAi.checkToken || 0) !== token) {
       return rejectWithValue({ stale: true });
     }
     return payload;

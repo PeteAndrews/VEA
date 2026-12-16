@@ -15,6 +15,7 @@ import judgementReducer, {
   updateCodingSpan,
 } from "./judgementSlice";
 import levelAiReducer, {
+  beginLevelCheck,
   clearLevelInterpretation,
   runLevelCheck,
 } from "./levelAiSlice";
@@ -31,7 +32,8 @@ listenerMiddleware.startListening({
     createCoding.fulfilled,
     updateCodingCriterion.fulfilled,
     updateCodingSpan.fulfilled,
-    removeCoding.fulfilled
+    removeCoding.fulfilled,
+    runEvidenceCheck.fulfilled
   ),
   effect: async (action, listenerApi) => {
     if (setTentativeLevel.pending.match(action)) {
@@ -83,6 +85,12 @@ listenerMiddleware.startListening({
     }
     listenerApi.cancelActiveListeners();
     await listenerApi.delay(500);
+    const latest = listenerApi.getState();
+    const tentativeLevel = latest.judgement.tentativeLevel;
+    if (!tentativeLevel) {
+      return;
+    }
+    listenerApi.dispatch(beginLevelCheck(tentativeLevel.level));
     listenerApi.dispatch(
       runLevelCheck({
         markingSessionId,

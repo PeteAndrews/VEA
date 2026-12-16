@@ -31,6 +31,7 @@ from app.interpretation_store import (
     AIInterpretationStore,
     active_interpretations,
     active_level_interpretation,
+    judgement_fingerprint,
     public_interpretation,
 )
 from app.interaction_recorder import (
@@ -881,6 +882,18 @@ def post_level_ai_check(
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from None
+
+    _fresh_service, _fresh_record, fresh_state, _fresh_store = _load_judgement_context(
+        request,
+        marking_session_id,
+        assessment_id,
+        candidate_id,
+    )
+    fresh_payload = ai_store.load(marking_session_id, record["response_id"])
+    if judgement_fingerprint(fresh_state, fresh_payload, data_dir=DATA_DIR) != interpretation.get(
+        "judgement_fingerprint"
+    ):
+        return {"stale": True, "level": interpretation.get("level")}
 
     def _add_level(stored: dict) -> dict:
         if interpretation.get("status") != "error":

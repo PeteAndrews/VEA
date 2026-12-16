@@ -8,9 +8,10 @@ from app.graph_service import GraphService
 from app.interpretation_store import active_interpretations, judgement_fingerprint
 from app.intervention import _question_text
 from app.judgement import _criterion_display, level_context_view
+from app.level_evaluation import GUIDANCE_RELATIONS, guidance_role, requirement_leaf_status
 from app.views import _strip_display_text, levels_view
 
-LEVEL_GUIDANCE_RELATIONS = frozenset({"CONSTRAINS", "CLARIFIES", "REJECTS", "APPLIES_TO"})
+LEVEL_GUIDANCE_RELATIONS = GUIDANCE_RELATIONS
 # Absent, SUPPORTS, and PARTIALLY_SUPPORTS still count. These verdicts do not.
 NON_SUPPORTING_JEV_RELATIONS = frozenset({"DOES_NOT_SUPPORT", "UNCERTAIN"})
 SNIPPET_LENGTH = 160
@@ -30,48 +31,134 @@ def _snippet(text: str, limit: int = SNIPPET_LENGTH) -> str:
 
 def build_rule_coverage(
     level_context: dict[str, Any],
-    coded_support: list[dict[str, Any]],
+    coded_support: list[dict[str, Any]] | None = None,
+    citations: list[dict[str, Any]] | None = None,
 ) -> list[dict[str, Any]]:
-    """Mark a requirement satisfied only when a kept link still counts as support.
+    """Status of each REQUIRES leaf for one level.
 
-    Examiner links stay in coding_ids. A link whose evidence check is
-    DOES_NOT_SUPPORT or UNCERTAIN does not satisfy the requirement.
+    Satisfied is true only when the leaf outcome is met. A pending JEV verdict
+    is not support. An unsupported link does not fail the leaf when other
+    evidence meets it.
     """
-    support_by_coding = {
-        item["coding_id"]: counts_as_level_support(item.get("jev_relation"))
-        for item in coded_support
-    }
+    coded_support = list(coded_support or [])
+    citations = list(citations or [])
     coverage: list[dict[str, Any]] = []
     for item in level_context.get("required_criteria", []):
         coding_ids = list(item.get("coding_ids") or [])
+        subtree = set(item.get("subtree_ids") or [])
+        subtree.add(item["criterion_id"])
+        links = [
+            link
+            for link in coded_support
+            if link.get("coding_id") in coding_ids or link.get("criterion_id") in subtree
+        ]
+        if not links and coding_ids:
+            links = [
+                {
+                    "coding_id": coding_id,
+                    "criterion_id": item["criterion_id"],
+                    "jev_relation": None,
+                    "start_char": None,
+                    "end_char": None,
+                }
+                for coding_id in coding_ids
+            ]
+        leaf_citations = [
+            citation
+            for citation in citations
+            if not citation.get("criterion_id") or citation.get("criterion_id") in subtree
+        ]
+        status = requirement_leaf_status(links=links, citations=leaf_citations)
         coverage.append(
             {
                 "criterion_id": item["criterion_id"],
                 "criterion_text": item["criterion_text"],
                 "rule_id": item.get("rule_id"),
                 "rule_text": item.get("rule_text"),
-                "satisfied": any(support_by_coding.get(coding_id, False) for coding_id in coding_ids),
                 "coding_ids": coding_ids,
+                "subtree_ids": sorted(subtree),
+                **status,
             }
         )
     return coverage
 
 
+def _guidance_from_edge(
+    graph_service: GraphService,
+    edge: dict[str, Any],
+    *,
+    level: int,
+) -> dict[str, Any] | None:
+    if edge.get("kind") != "assessment" or edge.get("relation") not in LEVEL_GUIDANCE_RELATIONS:
+        return None
+    source = graph_service.graph.nodes.get(edge["source"])
+    if source is None:
+        return None
+    text = str(source.get("text") or "").strip()
+    if not text:
+        return None
+    return {
+        "node_id": source["id"],
+        "text": text,
+        "relation": edge["relation"],
+        "role": guidance_role(edge["relation"], source),
+        "attached_to": edge["target"],
+        "level": level,
+    }
+
+
+def gather_marking_guidance(graph_service: GraphService, levels: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Guidance for every level, including one hop through an attached rule.
+
+    EXTENDS stays an extension. A level_rule attached by CONSTRAINS or APPLIES_TO
+    stays a requirement. Clarifications are not copied in as extra requirements.
+    """
+    items: list[dict[str, Any]] = []
+    seen: set[tuple[str, str, int]] = set()
+    for entry in levels:
+        if int(entry.get("level") or 0) <= 0:
+            continue
+        level = int(entry["level"])
+        node_id = entry.get("id")
+        if not node_id:
+            continue
+        direct: list[dict[str, Any]] = []
+        for edge in graph_service.graph.in_edges.get(node_id, []):
+            item = _guidance_from_edge(graph_service, edge, level=level)
+            if item is None:
+                continue
+            key = (item["node_id"], item["relation"], level)
+            if key in seen:
+                continue
+            seen.add(key)
+            direct.append(item)
+            items.append(item)
+        for item in direct:
+            for edge in graph_service.graph.in_edges.get(item["node_id"], []):
+                hopped = _guidance_from_edge(graph_service, edge, level=level)
+                if hopped is None:
+                    continue
+                key = (hopped["node_id"], hopped["relation"], level)
+                if key in seen:
+                    continue
+                seen.add(key)
+                items.append(hopped)
+    return items
+
+
 def gather_level_guidance(graph_service: GraphService, level_node_id: str | None) -> list[dict[str, Any]]:
     if not level_node_id:
         return []
-    items: list[dict[str, Any]] = []
-    for edge in graph_service.graph.in_edges.get(level_node_id, []):
-        if edge["kind"] != "assessment" or edge["relation"] not in LEVEL_GUIDANCE_RELATIONS:
-            continue
-        source = graph_service.graph.nodes[edge["source"]]
-        items.append(
-            {
-                "node_id": source["id"],
-                "text": source["text"].strip(),
-            }
+    level_node = graph_service.graph.nodes.get(level_node_id)
+    if level_node is None:
+        return []
+    return [
+        item
+        for item in gather_marking_guidance(
+            graph_service,
+            [{"id": level_node_id, "level": level_node.get("level") or 0}],
         )
-    return items
+    ]
 
 
 def build_key_guidance(
@@ -79,6 +166,15 @@ def build_key_guidance(
     rule_coverage: list[dict[str, Any]],
     level_guidance: list[dict[str, Any]],
 ) -> str:
+    from app.level_evaluation import key_guidance_for_level
+
+    level = level_context.get("level")
+    labelled = key_guidance_for_level(
+        [item for item in level_guidance if item.get("level") in {None, level}],
+        level,
+    )
+    if labelled:
+        return labelled
     parts: list[str] = []
     seen: set[str] = set()
     for rule in level_context.get("rules", []):
@@ -87,17 +183,12 @@ def build_key_guidance(
             parts.append(cleaned)
             seen.add(cleaned)
     for item in rule_coverage:
-        if not item.get("satisfied"):
-            line = f"This level requires linked evidence for: {item['criterion_text']}"
+        if item.get("status") == "unmet":
+            line = f"This level: {item['criterion_text']} is not evident in the response."
             if line not in seen:
                 parts.append(line)
                 seen.add(line)
-    for item in level_guidance:
-        cleaned = " ".join(item["text"].split())
-        if cleaned and cleaned not in seen:
-            parts.append(cleaned)
-            seen.add(cleaned)
-    return " ".join(parts[:6])
+    return " ".join(parts[:8])
 
 
 def gather_coded_support(
@@ -177,27 +268,29 @@ def build_level_judgement_context(
     if tentative is None:
         raise ValueError("Tentative level is required for level checking.")
 
+    all_levels_payload = levels_view(graph_service, data_dir)
+    positive_levels = [entry for entry in all_levels_payload["levels"] if entry.get("level", 0) > 0]
     level_context = level_context_view(
         graph_service,
         data_dir,
         tentative["level"],
         state=judgement_state,
     )
-    all_levels_payload = levels_view(graph_service, data_dir)
     all_level_descriptors = [
         {
             "level": entry["level"],
+            "id": entry.get("id"),
             "label": entry["label"],
             "mark_range": entry.get("mark_range"),
             "text": entry.get("text"),
             "rules": entry.get("rules", []),
         }
-        for entry in all_levels_payload["levels"]
-        if entry.get("level", 0) > 0
+        for entry in positive_levels
     ]
     evidence_interpretations = active_interpretations(ai_payload, judgement_state)
-    level_guidance = gather_level_guidance(graph_service, tentative.get("level_node_id"))
+    level_guidance = gather_marking_guidance(graph_service, positive_levels)
     coded_support = gather_coded_support(judgement_state, evidence_interpretations, graph_service)
+    requirement_leaves = _requirement_leaves(graph_service, data_dir, positive_levels, judgement_state)
     rule_coverage = build_rule_coverage(level_context, coded_support)
     full_response = record.get("text") or ""
 
@@ -213,6 +306,7 @@ def build_level_judgement_context(
             "rules": level_context.get("rules", []),
         },
         "all_level_descriptors": all_level_descriptors,
+        "requirement_leaves": requirement_leaves,
         "rule_coverage": rule_coverage,
         "level_guidance": level_guidance,
         "key_guidance": build_key_guidance(level_context, rule_coverage, level_guidance),
@@ -231,14 +325,47 @@ def build_level_judgement_context(
         ],
         "full_response": full_response,
         "response_note": (
-            "Full response is for holistic reading. Examiner-coded spans in coded_support are the "
-            "mapped links. A link counts as support only when jev_relation is absent, SUPPORTS, or "
-            "PARTIALLY_SUPPORTS. DOES_NOT_SUPPORT and UNCERTAIN stay visible with that verdict but "
-            "do not satisfy rule_coverage."
+            "Read the whole response against every level. Examiner links are assertions. "
+            "A jev_relation applies only to that span and criterion. Pending means unchecked, not support. "
+            "PARTIALLY_SUPPORTS is not full support. DOES_NOT_SUPPORT on one span does not remove "
+            "the same idea from a different span. Guidance roles: requirement is mandatory for its "
+            "level; clarification, alternative, credit, extension, scope, and limit are not extra "
+            "mandatory content. Indicative points are examples, not a checklist."
         ),
         "question": _question_text(graph_service),
-        "judgement_fingerprint": judgement_fingerprint(judgement_state),
+        "judgement_fingerprint": judgement_fingerprint(
+            judgement_state,
+            ai_payload,
+            data_dir=data_dir,
+        ),
     }
+
+
+def _requirement_leaves(
+    graph_service: GraphService,
+    data_dir: str,
+    levels: list[dict[str, Any]],
+    judgement_state: dict[str, Any],
+) -> list[dict[str, Any]]:
+    leaves: list[dict[str, Any]] = []
+    for entry in levels:
+        level_context = level_context_view(
+            graph_service,
+            data_dir,
+            entry["level"],
+            state=judgement_state,
+        )
+        for item in level_context.get("required_criteria", []):
+            subtree = graph_service.part_of_subtree_ids(item["criterion_id"])
+            leaves.append(
+                {
+                    **item,
+                    "level": entry["level"],
+                    "subtree_ids": sorted(subtree),
+                    "text": item.get("criterion_text"),
+                }
+            )
+    return leaves
 
 
 def _overlaps_coded_span(start_char: int, end_char: int, judgement_state: dict[str, Any]) -> bool:

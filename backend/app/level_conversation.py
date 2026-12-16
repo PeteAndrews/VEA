@@ -66,9 +66,10 @@ def compact_level_context_for_llm(context: dict[str, Any]) -> dict[str, Any]:
             "coded_support": coded_support,
         },
         "note": (
-            "Continue the level discussion. Mapped evidence and rule coverage are fixed inputs; "
-            "the examiner's tentative level is authoritative unless they change it. "
-            "Links with jev_relation DOES_NOT_SUPPORT or UNCERTAIN do not satisfy rule_coverage."
+            "Continue the level discussion from the shared reading already stored. "
+            "Do not reinterpret the response because the tentative level changed. "
+            "A JEV verdict applies only to its span. Pending is not verified support, "
+            "and partial support is not full support. The examiner keeps the level decision."
         ),
     }
 

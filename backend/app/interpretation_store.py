@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 from datetime import datetime, timezone
 from pathlib import Path
@@ -210,14 +211,40 @@ def active_interpretations(
     return active
 
 
+def materials_revision(data_dir: str | Path, assessment_id: str) -> str:
+    root = Path(data_dir) / "questions"
+    digest = hashlib.sha256()
+    found = False
+    for name in (f"{assessment_id}.json", f"{assessment_id}-relationships.json"):
+        path = root / name
+        if not path.is_file():
+            continue
+        digest.update(name.encode("utf-8"))
+        digest.update(path.read_bytes())
+        found = True
+    if not found:
+        digest.update(assessment_id.encode("utf-8"))
+    return digest.hexdigest()[:16]
+
+
+def evaluation_config_id() -> str:
+    from app.paths import PROMPTS_DIR
+
+    path = PROMPTS_DIR / "level_judgement.txt"
+    prompt_hash = hashlib.sha256(path.read_bytes()).hexdigest()[:12] if path.is_file() else "missing"
+    return f"shared-level-eval-1:{prompt_hash}"
+
+
 def active_level_interpretation(
     payload: dict[str, Any],
     judgement_state: dict[str, Any],
+    *,
+    data_dir: str | Path | None = None,
 ) -> dict[str, Any] | None:
     tentative = judgement_state.get("tentative_level")
     if tentative is None:
         return None
-    fingerprint = judgement_fingerprint(judgement_state)
+    fingerprint = judgement_fingerprint(judgement_state, payload, data_dir=data_dir)
     matches: list[dict[str, Any]] = []
     for interpretation in payload.get("level_interpretations", []):
         if interpretation.get("status") in {"superseded", "error"}:
@@ -233,8 +260,17 @@ def active_level_interpretation(
     return matches[-1]
 
 
-def judgement_fingerprint(judgement_state: dict[str, Any]) -> str:
-    tentative = judgement_state.get("tentative_level") or {}
+def judgement_fingerprint(
+    judgement_state: dict[str, Any],
+    ai_payload: dict[str, Any] | None = None,
+    *,
+    data_dir: str | Path | None = None,
+) -> str:
+    """Evidence-state key. The tentative level is intentionally absent."""
+    from app.paths import DATA_DIR
+
+    data_dir = data_dir or DATA_DIR
+    assessment_id = str(judgement_state.get("assessment_id") or "")
     relations = sorted(
         (
             relation["id"],
@@ -248,14 +284,24 @@ def judgement_fingerprint(judgement_state: dict[str, Any]) -> str:
             span["id"],
             span["start_char"],
             span["end_char"],
+            span.get("text"),
         )
         for span in judgement_state.get("evidence_spans", [])
     )
+    jev: list[tuple[Any, Any]] = []
+    if ai_payload is not None:
+        for item in active_interpretations(ai_payload, judgement_state):
+            relation = (item.get("jev_direct") or item.get("jev") or {}).get("relation")
+            jev.append((item.get("coding_id"), relation))
+        jev.sort(key=lambda pair: (str(pair[0]), str(pair[1])))
     payload = {
-        "level": tentative.get("level"),
-        "level_node_id": tentative.get("level_node_id"),
+        "response_id": judgement_state.get("response_id"),
+        "assessment_id": assessment_id,
+        "materials": materials_revision(data_dir, assessment_id) if assessment_id else "",
+        "config": evaluation_config_id(),
         "relations": relations,
         "spans": spans,
+        "jev": jev,
     }
     return json.dumps(payload, sort_keys=True)
 
@@ -266,6 +312,7 @@ _CLIENT_HIDDEN_KEYS = frozenset(
         "jev",
         "jev_direct",
         "jev_additional",
+        "response_evaluation",
     }
 )
 

@@ -67,6 +67,7 @@ class LevelJudgementDecision:
     confidence: float = 1.0
     probabilities: dict[str, float] = field(default_factory=dict)
     needs_review: bool = False
+    reading: dict[str, Any] = field(default_factory=dict)
     created_at: str = field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
 
     @property
@@ -88,6 +89,7 @@ class LevelJudgementDecision:
             "classifier": self.classifier,
             "model": self.model,
             "needs_review": self.needs_review,
+            "reading": dict(self.reading),
             "created_at": self.created_at,
         }
 
@@ -139,6 +141,7 @@ def _parse_llm_decision(raw: dict[str, Any], context: dict[str, Any], *, classif
     }
     unresolved = [str(item) for item in list(raw.get("unresolved") or [])]
     reason = str(raw.get("reason") or "").strip()
+    reading = _reading_from_payload(raw, context)
     needs_review = alignment == "UNCERTAIN"
     probabilities = {item: 0.0 for item in LEVEL_OUTCOMES}
     probabilities[alignment] = 1.0
@@ -155,21 +158,54 @@ def _parse_llm_decision(raw: dict[str, Any], context: dict[str, Any], *, classif
         confidence=1.0,
         probabilities=probabilities,
         needs_review=needs_review,
+        reading=reading,
     )
 
 
 def build_llm_payload(context: dict[str, Any]) -> dict[str, Any]:
+    """Model input for the shared reading. The tentative level is omitted."""
     return {
-        "tentative_level": context.get("tentative_level"),
         "all_level_descriptors": context.get("all_level_descriptors"),
-        "rule_coverage": context.get("rule_coverage"),
-        "key_guidance": context.get("key_guidance"),
+        "level_guidance": context.get("level_guidance"),
+        "requirement_leaves": context.get("requirement_leaves"),
         "coded_support": context.get("coded_support"),
         "evidence_interpretations": context.get("evidence_interpretations"),
         "full_response": context.get("full_response"),
         "response_note": context.get("response_note"),
         "question": context.get("question"),
     }
+
+
+def _fit_from_alignment(alignment: str) -> str:
+    return {
+        "ALIGNS": "fits",
+        "PARTIALLY_ALIGNS": "partial",
+        "DOES_NOT_ALIGN": "does_not_fit",
+        "UNCERTAIN": "unclear",
+    }.get(alignment, "unclear")
+
+
+def _reading_from_legacy(raw: dict[str, Any], context: dict[str, Any]) -> dict[str, Any]:
+    alignment = str(raw.get("alignment") or "UNCERTAIN").upper()
+    selected = raw.get("selected_level") or _selected_level(context)
+    return {
+        "levels": [
+            {
+                "level": int(selected),
+                "descriptor_fit": _fit_from_alignment(alignment),
+                "descriptor_note": str(raw.get("reason") or "").strip(),
+                "requirement_findings": [],
+            }
+        ],
+        "higher_level_case": {"meaningful": False, "note": "", "characteristics": []},
+        "uncertainties": [str(item) for item in list(raw.get("unresolved") or [])],
+    }
+
+
+def _reading_from_payload(raw: dict[str, Any], context: dict[str, Any]) -> dict[str, Any]:
+    if not isinstance(raw.get("levels"), list):
+        return _reading_from_legacy(raw, context)
+    return raw
 
 
 class FakeLevelJudgementClassifier(LevelJudgementClassifier):
@@ -183,17 +219,45 @@ class FakeLevelJudgementClassifier(LevelJudgementClassifier):
         reason: str = "Fake level check.",
         best_fit_level: int | None = None,
         unresolved: list[str] | None = None,
+        reading: dict[str, Any] | None = None,
+        higher_characteristics: list[str] | None = None,
+        higher_meaningful: bool = False,
     ) -> None:
         self.alignment = alignment
         self.needs_review = needs_review
         self.reason = reason
         self.best_fit_level = best_fit_level
         self.unresolved = unresolved or []
+        self.reading = reading
+        self.higher_characteristics = list(higher_characteristics or [])
+        self.higher_meaningful = higher_meaningful
 
     def classify(self, context: dict[str, Any]) -> LevelJudgementDecision:
         alignment = cap_alignment_for_rules(self.alignment, context.get("rule_coverage", []))
         probabilities = {item: 0.0 for item in LEVEL_OUTCOMES}
         probabilities[alignment] = 0.9 if not self.needs_review else 0.55
+        fit = _fit_from_alignment(self.alignment)
+        if self.reading is not None:
+            reading = self.reading
+        else:
+            reading = {
+                "levels": [
+                    {
+                        "level": int(descriptor["level"]),
+                        "descriptor_fit": fit,
+                        "descriptor_note": self.reason,
+                        "requirement_findings": [],
+                    }
+                    for descriptor in context.get("all_level_descriptors") or []
+                    if descriptor.get("level") is not None
+                ],
+                "higher_level_case": {
+                    "meaningful": self.higher_meaningful,
+                    "note": self.reason if self.higher_meaningful else "",
+                    "characteristics": list(self.higher_characteristics),
+                },
+                "uncertainties": list(self.unresolved),
+            }
         return LevelJudgementDecision(
             selected_level=_selected_level(context),
             best_fit_level=self.best_fit_level,
@@ -211,6 +275,7 @@ class FakeLevelJudgementClassifier(LevelJudgementClassifier):
             confidence=probabilities[alignment],
             probabilities=probabilities,
             needs_review=self.needs_review or alignment == "UNCERTAIN",
+            reading=reading,
         )
 
 

@@ -15,7 +15,7 @@ from app.level_context import (
     summarize_coded_evidence,
 )
 from app.level_debug import maybe_save_level_judgement_prompt_debug
-from app.level_intervention import decide_level_intervention
+from app.level_evaluation import assemble_response_evaluation, present_selected_level
 
 USER_STATUSES = frozenset({"dismissed", "explore"})
 AI_CHECK_LABELS = {
@@ -106,6 +106,23 @@ def build_level_review_summary(
     }
 
 
+def _cached_evaluation(
+    ai_payload: dict[str, Any],
+    fingerprint: str,
+) -> dict[str, Any] | None:
+    matches = [
+        item
+        for item in ai_payload.get("level_interpretations", [])
+        if item.get("status") != "error"
+        and item.get("judgement_fingerprint") == fingerprint
+        and item.get("response_evaluation")
+    ]
+    if not matches:
+        return None
+    matches.sort(key=lambda item: item.get("updated_at") or item.get("created_at") or "")
+    return matches[-1]
+
+
 def run_level_check(
     *,
     classifier: LevelJudgementClassifier,
@@ -132,17 +149,8 @@ def run_level_check(
         stage_source=stage_source,
     )
     tentative = judgement_state["tentative_level"]
-    maybe_save_level_judgement_prompt_debug(
-        context,
-        meta={
-            "response_id": record["response_id"],
-            "marking_session_id": judgement_state.get("marking_session_id"),
-            "assessment_id": judgement_state.get("assessment_id"),
-            "tentative_level": tentative.get("level"),
-            "stage": stage,
-            "stage_source": stage_source,
-        },
-    )
+    fingerprint = context["judgement_fingerprint"]
+    cached = _cached_evaluation(ai_payload, fingerprint)
     now = _utc_now()
     interpretation: dict[str, Any] = {
         "id": f"ai-{uuid.uuid4().hex[:8]}",
@@ -150,46 +158,75 @@ def run_level_check(
         "response_id": record["response_id"],
         "level": tentative["level"],
         "level_node_id": tentative.get("level_node_id"),
-        "judgement_fingerprint": context["judgement_fingerprint"],
+        "judgement_fingerprint": fingerprint,
+        "evidence_fingerprint": fingerprint,
         "context": context,
         "stage": stage,
         "stage_source": stage_source,
         "explore_context": None,
         "created_at": now,
         "updated_at": now,
+        "llm_call": False,
     }
 
-    try:
-        decision = classifier.classify(context)
-        interpretation["verdict"] = decision.to_dict()
-    except Exception as exc:
-        logger.exception("level check failed")
-        interpretation["verdict"] = None
-        interpretation["intervention"] = None
-        interpretation["status"] = "error"
-        interpretation["error"] = str(exc)
-        return interpretation
+    if cached is not None:
+        evaluation = cached["response_evaluation"]
+        interpretation["uncoded_candidates"] = list(cached.get("uncoded_candidates") or [])
+    else:
+        maybe_save_level_judgement_prompt_debug(
+            context,
+            meta={
+                "response_id": record["response_id"],
+                "marking_session_id": judgement_state.get("marking_session_id"),
+                "assessment_id": judgement_state.get("assessment_id"),
+                "tentative_level": tentative.get("level"),
+                "stage": stage,
+                "stage_source": stage_source,
+            },
+        )
+        try:
+            decision = classifier.classify(context)
+        except Exception as exc:
+            logger.exception("level check failed")
+            interpretation["verdict"] = None
+            interpretation["intervention"] = None
+            interpretation["status"] = "error"
+            interpretation["error"] = str(exc)
+            return interpretation
+        interpretation["llm_call"] = True
+        evaluation = assemble_response_evaluation(context, decision.reading)
+        unmet = [
+            item
+            for item in evaluation.get("levels") or []
+            if item.get("level") == tentative["level"]
+            for requirement in item.get("requirements") or []
+            if requirement.get("status") == "unmet"
+        ]
+        if unmet:
+            context = {**context, "rule_coverage": unmet}
+            interpretation["uncoded_candidates"] = discover_uncoded_candidates(
+                classifier=evidence_classifier,
+                graph_service=graph_service,
+                record=record,
+                judgement_state=judgement_state,
+                context=context,
+                retrieval_service=retrieval_service,
+            )
+        else:
+            interpretation["uncoded_candidates"] = []
 
-    uncoded = discover_uncoded_candidates(
-        classifier=evidence_classifier,
-        graph_service=graph_service,
-        record=record,
-        judgement_state=judgement_state,
-        context=context,
-        retrieval_service=retrieval_service,
+    presented = present_selected_level(
+        evaluation,
+        int(tentative["level"]),
+        guidance=list(context.get("level_guidance") or []),
+        coded_support=list(context.get("coded_support") or []),
     )
-    interpretation["uncoded_candidates"] = uncoded
-
-    level_label = str(tentative["level"])
-    intervention = decide_level_intervention(
-        interpretation["verdict"],
-        rule_coverage=context["rule_coverage"],
-        level_guidance=context["level_guidance"],
-        level_label=level_label,
-    )
-    interpretation["intervention"] = intervention
-    interpretation["status"] = "silent" if intervention["type"] == "SILENCE" else "pending"
-    interpretation["summary"] = build_level_review_summary(interpretation, context=context)
+    interpretation["response_evaluation"] = evaluation
+    interpretation["verdict"] = presented["verdict"]
+    interpretation["intervention"] = presented["intervention"]
+    interpretation["summary"] = presented["summary"]
+    interpretation["reading_evidence"] = presented["reading_evidence"]
+    interpretation["status"] = "silent" if presented["intervention"]["type"] == "SILENCE" else "pending"
     return interpretation
 
 
