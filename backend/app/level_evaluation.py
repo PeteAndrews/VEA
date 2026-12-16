@@ -411,6 +411,25 @@ def key_guidance_for_level(guidance: list[dict[str, Any]], level: int) -> str:
     return " ".join(parts[:8])
 
 
+def _is_clear_fit(entry: dict[str, Any]) -> bool:
+    """Descriptor met and requirements met. A partial reading is not a clear fit."""
+    return (
+        entry.get("descriptor_fit") == "fits"
+        and entry.get("requirement_status", "met") == "met"
+    )
+
+
+def _is_borderline_fit(entry: dict[str, Any]) -> bool:
+    """A partial descriptor or a partial requirement, still short of a clear fit."""
+    if _is_clear_fit(entry):
+        return False
+    fit = entry.get("descriptor_fit")
+    requirement = entry.get("requirement_status", "met")
+    if fit == "does_not_fit" or requirement == "unmet":
+        return False
+    return fit == "partial" or requirement == "partial"
+
+
 def _alignment(descriptor_fit: str, requirement_status: str) -> str:
     if requirement_status == "unmet" and descriptor_fit == "does_not_fit":
         return "DOES_NOT_ALIGN"
@@ -456,6 +475,15 @@ def present_selected_level(
             "requirement_status": "uncertain",
         }
     alignment = _alignment(entry.get("descriptor_fit") or "unclear", entry.get("requirement_status") or "met")
+    higher_entries = [item for item in evaluation.get("levels") or [] if item.get("level", 0) > level]
+    clear_higher = [item for item in higher_entries if _is_clear_fit(item)]
+    # A clear higher fit removes Broadly aligns below it. A borderline higher
+    # fit (partial descriptor or partial requirement) does not, so the
+    # neighbouring level can still broadly align.
+    capped_by_clear_higher = False
+    if clear_higher and alignment == "ALIGNS":
+        alignment = "DOES_NOT_ALIGN"
+        capped_by_clear_higher = True
     requirements = list(entry.get("requirements") or [])
     needs: list[str] = []
     seen: set[str] = set()
@@ -480,6 +508,9 @@ def present_selected_level(
 
     for note in evaluation.get("uncertainties") or []:
         add(f"Uncertainty: {note}")
+
+    if capped_by_clear_higher:
+        add("Higher level: the response fits a higher level more closely than this one.")
 
     higher = evaluation.get("higher_level_case") or {}
     higher_levels = [item for item in evaluation.get("levels") or [] if item.get("level", 0) > level]
@@ -506,6 +537,13 @@ def present_selected_level(
         message = (
             f"The explicit requirements for Level {label} are not yet clear from the response. "
             "This is not a firm challenge while that reading is still open."
+        )
+    elif capped_by_clear_higher:
+        direction = "higher_characteristics"
+        intervention_type = "CHALLENGE"
+        message = (
+            f"The response fits a higher level more closely than Level {label}. "
+            "Worth another look before confirming. This is not a recommendation to change the level."
         )
     elif unmet is not None or entry.get("descriptor_fit") == "does_not_fit" or partial is not None:
         direction = "reconsider_fit"
